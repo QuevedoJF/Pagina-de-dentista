@@ -8,20 +8,26 @@ let success = '';
 
 if (Astro.request.method === 'POST') {
   const formData = await Astro.request.formData();
-  const nombre = formData.get('nombre') as string;
-  const email = formData.get('email') as string;
-  const password = formData.get('password') as string;
-  const confirmPassword = formData.get('confirmPassword') as string;
+  const nombre = ((formData.get('nombre') as string) || '').trim();
+  const email = ((formData.get('email') as string) || '').trim().toLowerCase();
+  const password = (formData.get('password') as string) || '';
+  const confirmPassword = (formData.get('confirmPassword') as string) || '';
+  const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   if (!nombre || !email || !password) {
     error = 'Todos los campos son requeridos';
+  } else if (!emailValido) {
+    error = 'Ingresa un correo electrónico válido';
   } else if (password !== confirmPassword) {
     error = 'Las contraseñas no coinciden';
   } else if (password.length < 6) {
     error = 'La contraseña debe tener al menos 6 caracteres';
   } else {
-    const hashedPassword = await hashPassword(password);
-    try {
+    const existente = await pool.query('SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
+    if (existente.rows.length) {
+      error = 'Ya existe una cuenta con ese correo electrónico';
+    } else try {
+      const hashedPassword = await hashPassword(password);
       await pool.query(
         'INSERT INTO users (nombre, email, password, rol) VALUES ($1, $2, $3, $4)',
         [nombre, email, hashedPassword, 'user']
@@ -29,7 +35,7 @@ if (Astro.request.method === 'POST') {
       success = '¡Cuenta creada exitosamente! Ahora puedes iniciar sesión.';
     } catch (err: any) {
       if (err.code === '23505') {
-        error = 'El nombre de usuario ya existe';
+        error = 'Ese nombre ya está registrado. Agrega tu apellido o una inicial para diferenciarlo.';
       } else {
         error = 'Error al crear la cuenta. Intenta de nuevo.';
       }
@@ -72,6 +78,7 @@ if (Astro.request.method === 'POST') {
               type="text"
               id="nombre"
               name="nombre"
+              autocomplete="name"
               required
               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors"
               placeholder="Tu nombre"
@@ -84,6 +91,7 @@ if (Astro.request.method === 'POST') {
               type="email"
               id="email"
               name="email"
+              autocomplete="email"
               required
               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors"
               placeholder="tu@email.com"
