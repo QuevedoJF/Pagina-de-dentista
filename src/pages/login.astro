@@ -1,45 +1,171 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import pool from '../lib/db';
-import { getSession, createSessionCookie, sessionCookieOptions, verifyPassword, needsRehash, hashPassword } from '../lib/auth';
+import {
+  getSession,
+  createSessionCookie,
+  sessionCookieOptions,
+  verifyPasswordConstantTime,
+  needsRehash,
+  hashPassword,
+} from '../lib/auth';
+import {
+  getClientIp,
+  getLoginSecurityStatus,
+  recordFailedLoginAttempt,
+  clearLoginAttempts,
+  formatRemainingTime,
+  type LoginSecurityStatus,
+} from '../lib/loginSecurity';
+import {
+  CAPTCHA_COOKIE_NAME,
+  captchaCookieOptions,
+  createCaptchaChallenge,
+  verifyCaptchaChallenge,
+  type CaptchaChallenge,
+} from '../lib/captcha';
+
+Astro.response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
 const existingSession = await getSession(Astro);
 if (existingSession) {
   return Astro.redirect(existingSession.rol === 'admin' ? '/admin' : '/');
 }
 
+const clientIp = getClientIp(Astro.request, Astro.clientAddress);
+
 let error = '';
+let notice = '';
+let identificador = '';
+let securityStatus: LoginSecurityStatus = await getLoginSecurityStatus(clientIp);
+let captchaChallenge: CaptchaChallenge | null = null;
 
 if (Astro.request.method === 'POST') {
-  const formData = await Astro.request.formData();
-  const identificador = ((formData.get('email') as string) || '').trim();
-  const email = identificador.toLowerCase();
-  const password = (formData.get('password') as string) || '';
+  try {
+    const formData = await Astro.request.formData();
+    identificador = ((formData.get('email') as string) || '').trim();
+    const email = identificador.toLowerCase();
+    const password = (formData.get('password') as string) || '';
+    const captchaInput = ((formData.get('captcha_code') as string) || '').trim();
+    const formCaptchaToken = (formData.get('captcha_token') as string) || undefined;
+    const cookieCaptchaToken = Astro.cookies.get(CAPTCHA_COOKIE_NAME)?.value;
 
-  // Se inicia sesión con el correo electrónico (sin distinguir mayúsculas).
-  // Las cuentas antiguas sin correo registrado aún pueden entrar con su nombre de usuario.
-  const result = await pool.query(
-    'SELECT * FROM users WHERE LOWER(email) = $1 OR (email IS NULL AND nombre = $2) ORDER BY id LIMIT 1',
-    [email, identificador]
-  );
-  const user = result.rows[0];
-
-  if (user && await verifyPassword(password, user.password)) {
-    if (needsRehash(user.password)) {
-      const newHash = await hashPassword(password);
-      await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newHash, user.id]);
+    // Siempre invalidamos la cookie del CAPTCHA recibido para evitar reutilización
+    if (cookieCaptchaToken) {
+      Astro.cookies.delete(CAPTCHA_COOKIE_NAME, { path: '/' });
     }
-    const sessionValue = createSessionCookie({ id: user.id, nombre: user.nombre, email: user.email, rol: user.rol });
-    Astro.cookies.set('session', sessionValue, sessionCookieOptions);
-    return Astro.redirect(user.rol === 'admin' ? '/admin' : '/');
+
+    securityStatus = await getLoginSecurityStatus(clientIp, identificador);
+
+    if (securityStatus.locked) {
+      Astro.response.status = 429;
+      Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
+      error = `Demasiados intentos fallidos. Tu acceso está bloqueado temporalmente por ${formatRemainingTime(securityStatus.retryAfterSeconds)}.`;
+    } else if (!identificador || !password) {
+      Astro.response.status = 400;
+      error = 'Ingresa tu correo electrónico y contraseña.';
+    } else {
+      let captchaPassed = true;
+
+      if (securityStatus.requiresCaptcha) {
+        if (!cookieCaptchaToken && !formCaptchaToken) {
+          // La cuenta requiere CAPTCHA (p. ej. intentos previos desde otra sesión/IP) pero aún no se había mostrado
+          captchaPassed = false;
+          Astro.response.status = 400;
+          error = 'Por seguridad, completa el código de verificación (CAPTCHA) para continuar.';
+        } else {
+          const captchaResult = await verifyCaptchaChallenge(
+            cookieCaptchaToken,
+            formCaptchaToken,
+            captchaInput
+          );
+
+          if (!captchaResult.valid) {
+            captchaPassed = false;
+            securityStatus = await recordFailedLoginAttempt(clientIp, identificador);
+
+            if (securityStatus.locked) {
+              Astro.response.status = 429;
+              Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
+              error = `Has superado el límite de ${securityStatus.maxAttempts} intentos fallidos. Acceso bloqueado temporalmente durante ${formatRemainingTime(securityStatus.retryAfterSeconds)}.`;
+            } else {
+              Astro.response.status = 400;
+              error =
+                captchaResult.reason === 'expired'
+                  ? 'El código de verificación expiró. Ingresa el nuevo código.'
+                  : 'El código de verificación (CAPTCHA) es incorrecto. Intenta de nuevo.';
+            }
+          }
+        }
+      }
+
+      if (captchaPassed) {
+        // Se inicia sesión con el correo electrónico (sin distinguir mayúsculas).
+        // Las cuentas antiguas sin correo registrado aún pueden entrar con su nombre de usuario.
+        const result = await pool.query(
+          'SELECT * FROM users WHERE LOWER(email) = $1 OR (email IS NULL AND nombre = $2) ORDER BY id LIMIT 1',
+          [email, identificador]
+        );
+        const user = result.rows[0];
+        const validPassword = await verifyPasswordConstantTime(password, user?.password);
+
+        if (user && validPassword) {
+          await clearLoginAttempts(clientIp, identificador);
+          Astro.cookies.delete(CAPTCHA_COOKIE_NAME, { path: '/' });
+
+          if (needsRehash(user.password)) {
+            const newHash = await hashPassword(password);
+            await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newHash, user.id]);
+          }
+
+          const sessionValue = createSessionCookie({
+            id: user.id,
+            nombre: user.nombre,
+            email: user.email,
+            rol: user.rol,
+          });
+          Astro.cookies.set('session', sessionValue, sessionCookieOptions);
+          return Astro.redirect(user.rol === 'admin' ? '/admin' : '/');
+        } else {
+          securityStatus = await recordFailedLoginAttempt(clientIp, identificador);
+
+          if (securityStatus.locked) {
+            Astro.response.status = 429;
+            Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
+            error = `Has superado el límite de ${securityStatus.maxAttempts} intentos fallidos. Acceso bloqueado temporalmente durante ${formatRemainingTime(securityStatus.retryAfterSeconds)}.`;
+          } else {
+            Astro.response.status = 401;
+            error = 'Correo o contraseña incorrectos.';
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Error en login:', err);
+    Astro.response.status = 500;
+    error = 'Ocurrió un error al iniciar sesión. Intenta de nuevo en unos momentos.';
+  }
+} else if (securityStatus.locked) {
+  Astro.response.status = 429;
+  Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
+}
+
+if (!securityStatus.locked && securityStatus.requiresCaptcha) {
+  captchaChallenge = createCaptchaChallenge();
+  Astro.cookies.set(CAPTCHA_COOKIE_NAME, captchaChallenge.token, captchaCookieOptions);
+}
+
+if (!securityStatus.locked && securityStatus.attempts > 0) {
+  if (securityStatus.requiresCaptcha) {
+    notice = `Verificación de seguridad activa (${securityStatus.attempts}/${securityStatus.maxAttempts} intentos fallidos). Te quedan ${securityStatus.remainingBeforeLockout} intento${securityStatus.remainingBeforeLockout === 1 ? '' : 's'} antes del bloqueo temporal de 15 minutos.`;
   } else {
-    error = 'Correo o contraseña incorrectos';
+    notice = `Intentos fallidos: ${securityStatus.attempts}/${securityStatus.maxAttempts}. Después de ${securityStatus.captchaThreshold} intentos se solicitará verificación CAPTCHA.`;
   }
 }
 ---
 
 <Layout title="Iniciar Sesión">
-  <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 via-white to-gold-50 py-12">
+  <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 via-white to-gold-50 py-12 px-4">
     <div class="w-full max-w-md">
       <div class="bg-white rounded-2xl shadow-2xl p-8">
         <div class="text-center mb-8">
@@ -52,13 +178,39 @@ if (Astro.request.method === 'POST') {
           <p class="text-gray-500 mt-2">Accede a tu cuenta</p>
         </div>
 
-        {error && (
-          <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+        {securityStatus.locked && (
+          <div
+            id="lockout-banner"
+            data-retry-seconds={securityStatus.retryAfterSeconds}
+            class="mb-6 p-4 bg-red-50 border border-red-300 rounded-xl text-red-800 text-sm space-y-2"
+            role="alert"
+          >
+            <div class="flex items-center gap-2 font-semibold">
+              <svg class="w-5 h-5 flex-shrink-0 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+              </svg>
+              <span>Acceso bloqueado temporalmente</span>
+            </div>
+            <p>
+              Has superado el límite de {securityStatus.maxAttempts} intentos fallidos.
+              Podrás volver a intentarlo en <strong id="lockout-countdown">{formatRemainingTime(securityStatus.retryAfterSeconds)}</strong>.
+            </p>
+          </div>
+        )}
+
+        {error && !securityStatus.locked && (
+          <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm" role="alert">
             {error}
           </div>
         )}
 
-        <form method="POST" class="space-y-5">
+        {notice && !securityStatus.locked && (
+          <div class="mb-6 p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs leading-relaxed">
+            {notice}
+          </div>
+        )}
+
+        <form method="POST" class="space-y-5" id="login-form">
           <div>
             <label for="email" class="block text-sm font-medium text-gray-700 mb-2">Correo Electrónico</label>
             <input
@@ -69,8 +221,10 @@ if (Astro.request.method === 'POST') {
               spellcheck="false"
               id="email"
               name="email"
+              value={identificador}
+              disabled={securityStatus.locked}
               required
-              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors"
+              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors disabled:bg-gray-100 disabled:text-gray-400"
               placeholder="tu@email.com"
             />
           </div>
@@ -82,14 +236,71 @@ if (Astro.request.method === 'POST') {
               id="password"
               name="password"
               autocomplete="current-password"
+              disabled={securityStatus.locked}
               required
-              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors"
+              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors disabled:bg-gray-100 disabled:text-gray-400"
               placeholder="Tu contraseña"
             />
           </div>
 
-          <button type="submit" class="w-full btn-primary py-4 text-lg">
-            Iniciar Sesión
+          {captchaChallenge && !securityStatus.locked && (
+            <div class="p-4 bg-gold-50/60 border border-gold-200 rounded-xl space-y-3">
+              <div class="flex items-center justify-between">
+                <label for="captcha_code" class="block text-sm font-medium text-gray-800">
+                  Verificación de seguridad (CAPTCHA)
+                </label>
+                <button
+                  type="button"
+                  id="refresh-captcha-btn"
+                  class="text-xs font-medium text-gold-700 hover:text-gold-800 flex items-center gap-1 transition-colors"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                  </svg>
+                  Otro código
+                </button>
+              </div>
+
+              <div class="flex justify-center bg-white rounded-lg border border-gold-200 p-2">
+                <img
+                  id="captcha-image"
+                  src={captchaChallenge.imageDataUri}
+                  alt="Código de verificación CAPTCHA"
+                  width="240"
+                  height="76"
+                  class="select-none rounded"
+                />
+              </div>
+
+              <input
+                type="hidden"
+                id="captcha_token"
+                name="captcha_token"
+                value={captchaChallenge.token}
+              />
+
+              <input
+                type="text"
+                id="captcha_code"
+                name="captcha_code"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                maxlength="6"
+                required
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500 focus:border-gold-500 transition-colors uppercase tracking-widest font-mono text-center text-lg bg-white"
+                placeholder="Ingresa los 6 caracteres"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            id="login-submit-btn"
+            disabled={securityStatus.locked}
+            class="w-full btn-primary py-4 text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {securityStatus.locked ? 'Temporalmente bloqueado' : 'Iniciar Sesión'}
           </button>
         </form>
 
@@ -100,3 +311,52 @@ if (Astro.request.method === 'POST') {
     </div>
   </div>
 </Layout>
+
+<script>
+  const refreshBtn = document.getElementById('refresh-captcha-btn') as HTMLButtonElement | null;
+  const captchaImg = document.getElementById('captcha-image') as HTMLImageElement | null;
+  const captchaTokenInput = document.getElementById('captcha_token') as HTMLInputElement | null;
+  const captchaCodeInput = document.getElementById('captcha_code') as HTMLInputElement | null;
+
+  refreshBtn?.addEventListener('click', async () => {
+    refreshBtn.disabled = true;
+    try {
+      const res = await fetch('/api/captcha', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (captchaImg && data.image) captchaImg.src = data.image;
+        if (captchaTokenInput && data.token) captchaTokenInput.value = data.token;
+        if (captchaCodeInput) {
+          captchaCodeInput.value = '';
+          captchaCodeInput.focus();
+        }
+      }
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  });
+
+  const lockoutBanner = document.getElementById('lockout-banner');
+  const countdownEl = document.getElementById('lockout-countdown');
+  if (lockoutBanner && countdownEl) {
+    let remaining = parseInt(lockoutBanner.getAttribute('data-retry-seconds') || '0', 10);
+
+    const formatClock = (secs: number) => {
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      if (m === 0) return `${s} segundo${s === 1 ? '' : 's'}`;
+      if (s === 0) return `${m} minuto${m === 1 ? '' : 's'}`;
+      return `${m} min ${s} s`;
+    };
+
+    const timer = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        window.location.reload();
+        return;
+      }
+      countdownEl.textContent = formatClock(remaining);
+    }, 1000);
+  }
+</script>

@@ -3,15 +3,16 @@ import pg from 'pg';
 const { Pool } = pg;
 
 // Leemos primero de process.env (para Vercel) y de import.meta.env (para tu Local)
-const dbHost = process.env.PG_HOST || import.meta.env.PG_HOST || 'localhost';
+const metaEnv = (import.meta as { env?: Record<string, any> }).env;
+const dbHost = process.env.PG_HOST || metaEnv?.PG_HOST || 'localhost';
 const isLocal = dbHost === 'localhost' || dbHost === '127.0.0.1';
 
 const pool = new Pool({
   host: dbHost,
-  port: parseInt(process.env.PG_PORT || import.meta.env.PG_PORT || '5432'),
-  database: process.env.PG_DATABASE || import.meta.env.PG_DATABASE,
-  user: process.env.PG_USER || import.meta.env.PG_USER,
-  password: process.env.PG_PASSWORD || import.meta.env.PG_PASSWORD,
+  port: parseInt(process.env.PG_PORT || metaEnv?.PG_PORT || '5432'),
+  database: process.env.PG_DATABASE || metaEnv?.PG_DATABASE,
+  user: process.env.PG_USER || metaEnv?.PG_USER,
+  password: process.env.PG_PASSWORD || metaEnv?.PG_PASSWORD,
   ssl: isLocal ? false : { rejectUnauthorized: false },
   max: 1,
   idleTimeoutMillis: 10000,

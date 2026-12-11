@@ -141,6 +141,29 @@ CREATE TABLE faq_items (
 CREATE INDEX idx_faq_orden ON faq_items(orden);
 
 -- -----------------------------------------------------
+-- TABLA: login_attempts (Límite de intentos y bloqueo temporal)
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS login_attempts (
+    key VARCHAR(255) PRIMARY KEY,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    first_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    locked_until TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_attempts_locked_until ON login_attempts(locked_until);
+
+-- -----------------------------------------------------
+-- TABLA: captcha_used_nonces (Anti-replay de CAPTCHA)
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS captcha_used_nonces (
+    nonce VARCHAR(64) PRIMARY KEY,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_captcha_used_nonces_expires ON captcha_used_nonces(expires_at);
+
+-- -----------------------------------------------------
 -- DATOS INICIALES: Admin por defecto
 -- -----------------------------------------------------
 INSERT INTO users (nombre, email, password, rol)

@@ -2,6 +2,8 @@ import bcrypt from 'bcryptjs';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const SALT_ROUNDS = 12;
+// Hash bcrypt válido (12 rondas) usado cuando el usuario no existe para igualar el tiempo de respuesta.
+const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKxGhu6S3N8g0dI8N1xW1d3q8V7e2K9p1L5yK';
 
 export interface SessionUser {
   id: number;
@@ -36,6 +38,14 @@ export async function verifyPassword(password: string, hashed: string): Promise<
   return bcrypt.compare(password, hashed);
 }
 
+export async function verifyPasswordConstantTime(password: string, hashed: string | null | undefined): Promise<boolean> {
+  if (!hashed) {
+    await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+    return false;
+  }
+  return verifyPassword(password, hashed);
+}
+
 export function needsRehash(hashed: string): boolean {
   return isOldHashFormat(hashed);
 }
@@ -46,13 +56,18 @@ const SESSION_MAX_AGE_S = 60 * 60 * 24; // 24 horas
 // si no, deriva una clave del secreto de la base de datos (que solo existe en el servidor).
 // Como último recurso (desarrollo local sin .env) usa una clave aleatoria por proceso.
 const SESSION_SECRET: string = (() => {
-  const explicit = process.env.SESSION_SECRET || import.meta.env.SESSION_SECRET;
+  const metaEnv = (import.meta as { env?: Record<string, any> }).env;
+  const explicit = process.env.SESSION_SECRET || metaEnv?.SESSION_SECRET;
   if (explicit) return explicit;
-  const dbSecret = process.env.PG_PASSWORD || import.meta.env.PG_PASSWORD;
+  const dbSecret = process.env.PG_PASSWORD || metaEnv?.PG_PASSWORD;
   if (dbSecret) return createHmac('sha256', 'clinica-session-v1').update(dbSecret).digest('hex');
   console.warn('SESSION_SECRET no definida: las sesiones se reiniciarán al reiniciar el servidor.');
   return randomBytes(32).toString('hex');
 })();
+
+export function deriveAppSecret(purpose: string): string {
+  return createHmac('sha256', SESSION_SECRET).update(purpose).digest('hex');
+}
 
 function sign(data: string): string {
   return createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
@@ -62,7 +77,7 @@ export const sessionCookieOptions = {
   path: '/',
   httpOnly: true,
   sameSite: 'lax' as const,
-  secure: import.meta.env.PROD,
+  secure: Boolean((import.meta as { env?: Record<string, any> }).env?.PROD),
   maxAge: SESSION_MAX_AGE_S,
 };
 
