@@ -27,6 +27,7 @@ import {
   verifyCaptchaChallenge,
   type CaptchaChallenge,
 } from '../lib/captcha';
+import { logAuditEvent } from '../lib/auditLog';
 
 Astro.response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
@@ -97,12 +98,28 @@ if (Astro.request.method === 'POST') {
               Astro.response.status = 429;
               Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
               error = `Has superado el límite de ${securityStatus.maxAttempts} intentos fallidos. Acceso bloqueado temporalmente durante ${formatRemainingTime(securityStatus.retryAfterSeconds)}.`;
+              await logAuditEvent({
+                eventType: 'login_lockout',
+                severity: 'alert',
+                userEmail: emailInput,
+                ip: clientIp,
+                path: '/login',
+                details: { attempts: securityStatus.attempts, reason: 'captcha_failed' },
+              });
             } else {
               Astro.response.status = 400;
               error =
                 captchaResult.reason === 'expired'
                   ? 'El código de verificación expiró. Ingresa el nuevo código.'
                   : 'El código de verificación (CAPTCHA) es incorrecto. Intenta de nuevo.';
+              await logAuditEvent({
+                eventType: 'login_captcha_failed',
+                severity: 'warn',
+                userEmail: emailInput,
+                ip: clientIp,
+                path: '/login',
+                details: { attempts: securityStatus.attempts, reason: captchaResult.reason },
+              });
             }
           }
         }
@@ -128,6 +145,15 @@ if (Astro.request.method === 'POST') {
             rol: user.rol,
           });
           Astro.cookies.set('session', sessionValue, sessionCookieOptions);
+          await logAuditEvent({
+            eventType: 'login_success',
+            severity: 'info',
+            userId: user.id,
+            userEmail: user.email,
+            ip: clientIp,
+            path: '/login',
+            details: { rol: user.rol },
+          });
           const defaultDest = user.rol === 'admin' ? '/admin' : '/';
           return Astro.redirect(sanitizeNextPath(nextPath, defaultDest));
         } else {
@@ -137,15 +163,38 @@ if (Astro.request.method === 'POST') {
             Astro.response.status = 429;
             Astro.response.headers.set('Retry-After', String(securityStatus.retryAfterSeconds));
             error = `Has superado el límite de ${securityStatus.maxAttempts} intentos fallidos. Acceso bloqueado temporalmente durante ${formatRemainingTime(securityStatus.retryAfterSeconds)}.`;
+            await logAuditEvent({
+              eventType: 'login_lockout',
+              severity: 'alert',
+              userEmail: emailInput,
+              ip: clientIp,
+              path: '/login',
+              details: { attempts: securityStatus.attempts },
+            });
           } else {
             Astro.response.status = 401;
             error = 'Correo electrónico o contraseña incorrectos.';
+            await logAuditEvent({
+              eventType: 'login_failed',
+              severity: securityStatus.requiresCaptcha ? 'warn' : 'info',
+              userEmail: emailInput,
+              ip: clientIp,
+              path: '/login',
+              details: { attempts: securityStatus.attempts, captchaRequired: securityStatus.requiresCaptcha },
+            });
           }
         }
       }
     }
   } catch (err) {
-    console.error('Error en login:', err);
+    await logAuditEvent({
+      eventType: 'login_error',
+      severity: 'error',
+      userEmail: emailInput || null,
+      ip: clientIp,
+      path: '/login',
+      details: { error: err instanceof Error ? err.message : String(err) },
+    });
     Astro.response.status = 500;
     error = 'Ocurrió un error al iniciar sesión. Intenta de nuevo en unos momentos.';
   }

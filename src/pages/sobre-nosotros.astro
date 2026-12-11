@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { sanitizeHtml } from '../lib/sanitize';
 
 const rawAboutImg = Astro.locals.config?.['sobre_nosotros_imagen'];
 const aboutImage =
@@ -14,7 +15,7 @@ const aboutImage =
       <div class="grid md:grid-cols-2 gap-10 sm:gap-16 items-center mb-16 sm:mb-20">
         <div>
           <h1 class="section-title">{Astro.locals.config?.['sobre_nosotros_titulo'] || 'Sobre Nosotros'}</h1>
-          <div class="prose prose-lg text-gray-600 mt-4 sm:mt-6" set:html={Astro.locals.config?.['sobre_nosotros_contenido'] || ''} />
+          <div class="prose prose-lg text-gray-600 mt-4 sm:mt-6" set:html={sanitizeHtml(Astro.locals.config?.['sobre_nosotros_contenido'] || '')} />
         </div>
         <div class="relative">
           <img src={aboutImage} alt="Nuestra clínica" class="rounded-2xl shadow-2xl w-full object-cover" />
@@ -25,11 +26,11 @@ const aboutImage =
       <div class="grid md:grid-cols-2 gap-8 sm:gap-12">
         <div class="bg-gradient-to-br from-primary-50 to-white p-6 sm:p-8 rounded-2xl">
           <h2 class="text-2xl sm:text-3xl font-display font-semibold text-gray-900 mb-4">{Astro.locals.config?.['mision_titulo'] || 'Nuestra Misión'}</h2>
-          <div class="prose text-gray-600" set:html={Astro.locals.config?.['mision_contenido'] || ''} />
+          <div class="prose text-gray-600" set:html={sanitizeHtml(Astro.locals.config?.['mision_contenido'] || '')} />
         </div>
         <div class="bg-gradient-to-br from-gold-50 to-white p-6 sm:p-8 rounded-2xl">
           <h2 class="text-2xl sm:text-3xl font-display font-semibold text-gray-900 mb-4">{Astro.locals.config?.['vision_titulo'] || 'Nuestra Visión'}</h2>
-          <div class="prose text-gray-600" set:html={Astro.locals.config?.['vision_contenido'] || ''} />
+          <div class="prose text-gray-600" set:html={sanitizeHtml(Astro.locals.config?.['vision_contenido'] || '')} />
         </div>
       </div>
     </div>

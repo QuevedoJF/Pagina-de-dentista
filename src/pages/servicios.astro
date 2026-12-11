@@ -15,7 +15,7 @@ const services = await queries.services.getActive();
         </p>
       </div>
 
-      <div id="cart-toast" class="hidden fixed bottom-5 right-5 z-50 bg-gray-900 text-white px-5 py-3.5 rounded-xl shadow-2xl items-center gap-3 max-w-sm">
+      <div id="cart-toast" role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-50 bg-gray-900 text-white px-5 py-3.5 rounded-xl shadow-2xl items-center gap-3 max-w-sm">
         <svg class="w-5 h-5 text-gold-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
         </svg>
@@ -24,6 +24,12 @@ const services = await queries.services.getActive();
       </div>
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+        {services.length === 0 && (
+          <div class="col-span-full bg-white rounded-2xl shadow-md p-12 text-center">
+            <p class="text-gray-600">No hay servicios disponibles por el momento. Contáctanos para más información.</p>
+            <a href="/contacto" class="btn-primary inline-block mt-4">Contáctanos</a>
+          </div>
+        )}
         {services.map((service: import('../lib/db').Service) => (
           <div class="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow group flex flex-col">
             {service.imagen_url && (

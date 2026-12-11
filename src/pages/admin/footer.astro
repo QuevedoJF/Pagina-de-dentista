@@ -2,6 +2,8 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { cleanPhone, cleanSingleLine, cleanText, sanitizeUrl } from '../../lib/sanitize';
+import { normalizeEmail } from '../../lib/auth';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -23,12 +25,12 @@ if (Astro.request.method === 'POST') {
       ('footer_instagram', $6, 'text', 'footer')
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
     [
-      formData.get('footer_descripcion') as string || '',
-      formData.get('footer_telefono') as string || '',
-      formData.get('footer_email') as string || '',
-      formData.get('footer_direccion') as string || '',
-      formData.get('footer_facebook') as string || '',
-      formData.get('footer_instagram') as string || ''
+      cleanText(formData.get('footer_descripcion'), 500),
+      cleanPhone(formData.get('footer_telefono'), 40),
+      normalizeEmail(formData.get('footer_email') as string),
+      cleanSingleLine(formData.get('footer_direccion'), 250),
+      sanitizeUrl(formData.get('footer_facebook'), 500),
+      sanitizeUrl(formData.get('footer_instagram'), 500)
     ]
   );
   success = 'Cambios guardados correctamente';

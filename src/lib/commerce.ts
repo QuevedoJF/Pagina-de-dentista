@@ -1,4 +1,5 @@
 import pool from './db';
+import { AppError, cleanPhone, cleanText } from './sanitize';
 
 export type OrderStatus = 'pendiente' | 'confirmado' | 'completado' | 'cancelado';
 
@@ -202,10 +203,10 @@ export async function addCartItem(userId: number, serviceId: number, delta = 1):
   const cleanId = Math.floor(Number(serviceId));
   const cleanDelta = clampQuantity(delta);
   if (!Number.isFinite(cleanId) || cleanId <= 0 || cleanDelta <= 0) {
-    throw new Error('Servicio o cantidad inválida.');
+    throw new AppError('Servicio o cantidad inválida.', 400);
   }
   if (!(await serviceExistsAndActive(cleanId))) {
-    throw new Error('El servicio seleccionado no está disponible.');
+    throw new AppError('El servicio seleccionado no está disponible.', 404);
   }
 
   await pool.query(
@@ -225,7 +226,7 @@ export async function setCartItemQuantity(userId: number, serviceId: number, can
   const cleanId = Math.floor(Number(serviceId));
   const cleanQty = clampQuantity(cantidad);
   if (!Number.isFinite(cleanId) || cleanId <= 0) {
-    throw new Error('Servicio inválido.');
+    throw new AppError('Servicio inválido.', 400);
   }
 
   if (cleanQty <= 0) {
@@ -234,7 +235,7 @@ export async function setCartItemQuantity(userId: number, serviceId: number, can
   }
 
   if (!(await serviceExistsAndActive(cleanId))) {
-    throw new Error('El servicio seleccionado no está disponible.');
+    throw new AppError('El servicio seleccionado no está disponible.', 404);
   }
 
   await pool.query(
@@ -304,8 +305,8 @@ export async function createOrderFromUserCart(
   options: { telefono?: string; notas?: string } = {}
 ): Promise<OrderRecord> {
   await ensureCommerceTables();
-  const telefono = (options.telefono || '').trim().slice(0, 40) || null;
-  const notas = (options.notas || '').trim().slice(0, 1000) || null;
+  const telefono = cleanPhone(options.telefono, 40) || null;
+  const notas = cleanText(options.notas, 1000) || null;
 
   const client = await pool.connect();
   try {
@@ -327,7 +328,7 @@ export async function createOrderFromUserCart(
 
     if (cartRes.rows.length === 0) {
       await client.query('ROLLBACK');
-      throw new Error('Tu carrito está vacío. Agrega al menos un servicio antes de confirmar.');
+      throw new AppError('Tu carrito está vacío. Agrega al menos un servicio antes de confirmar.', 400);
     }
 
     const lineItems = cartRes.rows.map((row) => {
@@ -488,7 +489,7 @@ export async function getAllOrders(): Promise<OrderRecord[]> {
 export async function updateOrderStatus(orderId: number, estado: OrderStatus): Promise<void> {
   await ensureCommerceTables();
   if (!VALID_ORDER_STATUSES.includes(estado)) {
-    throw new Error('Estado de pedido inválido.');
+    throw new AppError('Estado de pedido inválido.', 400);
   }
   await pool.query('UPDATE orders SET estado = $1 WHERE id = $2', [estado, orderId]);
 }

@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { queries } from '../lib/db';
 import { getSession } from '../lib/auth';
 import ToothSlider from '../components/ui/ToothSlider.astro';
+import { sanitizeHtml } from '../lib/sanitize';
 
 const session = await getSession(Astro);
 const [carouselItems, reviews, stats] = await Promise.all([
@@ -129,7 +130,7 @@ const aboutImage =
       </div>
       <div>
         <h2 class="section-title">{Astro.locals.config?.['sobre_nosotros_titulo'] || 'Sobre Nosotros'}</h2>
-        <div class="prose prose-lg text-gray-600 mt-4 sm:mt-6" set:html={Astro.locals.config?.['sobre_nosotros_contenido'] || ''} />
+        <div class="prose prose-lg text-gray-600 mt-4 sm:mt-6" set:html={sanitizeHtml(Astro.locals.config?.['sobre_nosotros_contenido'] || '')} />
         <a href={Astro.locals.config?.['sobre_boton_enlace'] || '/sobre-nosotros'} class="btn-secondary mt-8 inline-block hover:scale-105 transition-transform duration-300">
           {Astro.locals.config?.['sobre_boton_texto'] || 'Conoce Más'}
         </a>

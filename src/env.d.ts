@@ -9,6 +9,10 @@ interface ImportMetaEnv {
   readonly PG_USER: string;
   readonly PG_PASSWORD: string;
   readonly SESSION_SECRET?: string;
+  readonly ALERT_EMAIL?: string;
+  readonly ALERT_FROM_EMAIL?: string;
+  readonly RESEND_API_KEY?: string;
+  readonly ALERT_WEBHOOK_URL?: string;
 }
 
 interface ImportMeta {

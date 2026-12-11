@@ -1,5 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getSession } from '../../../lib/auth';
+import { logAuditEvent } from '../../../lib/auditLog';
+import { getClientIp } from '../../../lib/loginSecurity';
+import { AppError, getPublicErrorMessage } from '../../../lib/sanitize';
 import {
   addCartItem,
   clearUserCart,
@@ -40,7 +43,8 @@ export const GET: APIRoute = async ({ cookies }) => {
   }
 };
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
+  const ip = getClientIp(request, clientAddress);
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -93,11 +97,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       JSON.stringify({ authenticated: true, ...cart }),
       { status: 200, headers: jsonHeaders }
     );
-  } catch (err: any) {
-    console.error('Error en POST /api/cart:', err);
+  } catch (err: unknown) {
+    const status = err instanceof AppError ? err.status : 500;
+    if (!(err instanceof AppError)) {
+      await logAuditEvent({
+        eventType: 'api_cart_error',
+        severity: 'error',
+        ip,
+        path: '/api/cart',
+        details: { error: err instanceof Error ? err.message : String(err) },
+      });
+    }
     return new Response(
-      JSON.stringify({ error: err?.message || 'Error al actualizar el carrito.' }),
-      { status: 400, headers: jsonHeaders }
+      JSON.stringify({ error: getPublicErrorMessage(err, 'No se pudo actualizar el carrito. Intenta de nuevo.') }),
+      { status, headers: jsonHeaders }
     );
   }
 };

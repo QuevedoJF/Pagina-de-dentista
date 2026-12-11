@@ -44,6 +44,12 @@ const navLinks = [
     class="font-sans bg-white text-gray-900 antialiased overflow-x-hidden"
     data-authenticated={session ? "true" : "false"}
   >
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:bg-gold-600 focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none"
+    >
+      Saltar al contenido principal
+    </a>
     <nav class="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4">
         <div class="flex items-center justify-between gap-4">
@@ -74,6 +80,7 @@ const navLinks = [
             {navLinks.map((link) => (
               <a
                 href={link.href}
+                aria-current={currentPath === link.href ? "page" : undefined}
                 class={`text-sm font-medium transition-colors duration-200 ${
                   currentPath === link.href
                     ? "text-gold-600"
@@ -255,7 +262,7 @@ const navLinks = [
       </div>
     </nav>
 
-    <main class="pt-16 sm:pt-20">
+    <main id="main-content" class="pt-16 sm:pt-20">
       <slot />
     </main>
 
@@ -376,6 +383,19 @@ const navLinks = [
       });
 
       syncAndLoadCart({ hydrateGuest: false }).catch(() => {});
+
+      // Estado de carga automático y prevención de doble envío en formularios POST tradicionales
+      document.querySelectorAll<HTMLFormElement>('form[method="POST"]').forEach((form) => {
+        form.addEventListener("submit", () => {
+          const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+          if (!btn || btn.disabled) return;
+          const loadingText = btn.dataset.loadingLabel || "Procesando...";
+          btn.dataset.originalLabel = btn.textContent || "";
+          btn.textContent = loadingText;
+          btn.disabled = true;
+          btn.setAttribute("aria-busy", "true");
+        });
+      });
     </script>
   </body>
 </html>
@@ -385,9 +405,45 @@ const navLinks = [
   @tailwind components;
   @tailwind utilities;
 
+  :root {
+    --color-brand: #d97706;
+    --color-brand-hover: #b45309;
+    --color-surface: #ffffff;
+    --color-surface-muted: #f9fafb;
+    --color-text: #111827;
+    --color-text-muted: #4b5563;
+    --color-border: #e5e7eb;
+    --color-success: #15803d;
+    --color-danger: #dc2626;
+    --radius-card: 1rem;
+    --radius-control: 0.5rem;
+    --shadow-card: 0 10px 25px -5px rgba(17, 24, 39, 0.08);
+  }
+
   @layer base {
     html {
       scroll-behavior: smooth;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--color-brand);
+      outline-offset: 2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
 

@@ -2,6 +2,9 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import { queries } from '../../lib/db';
+import { cleanSingleLine, parseSafeInt, sanitizeUrl } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -13,17 +16,36 @@ if (Astro.request.method === 'POST') {
   const action = formData.get('action') as string;
 
   if (action === 'create') {
-    await queries.carousel.create(
-      ((formData.get('imagen_url') as string) || '').trim(),
-      ((formData.get('titulo') as string) || '').trim(),
-      ((formData.get('subtitulo') as string) || '').trim(),
-      parseInt(formData.get('orden') as string, 10) || 0
-    );
+    const imagenUrl = sanitizeUrl(formData.get('imagen_url'), 500);
+    const titulo = cleanSingleLine(formData.get('titulo'), 200);
+    const subtitulo = cleanSingleLine(formData.get('subtitulo'), 300);
+    const orden = parseSafeInt(formData.get('orden'), 0, 0, 9999);
+    if (imagenUrl) {
+      await queries.carousel.create(imagenUrl, titulo, subtitulo, orden);
+      await logAuditEvent({
+        eventType: 'admin_carousel_created',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/carousel',
+        details: { titulo, orden },
+      });
+    }
     return Astro.redirect('/admin/carousel?ok=created');
   } else if (action === 'delete') {
     const id = parseInt(formData.get('id') as string, 10);
     if (!Number.isNaN(id)) {
       await queries.carousel.delete(id);
+      await logAuditEvent({
+        eventType: 'admin_carousel_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/carousel',
+        details: { id },
+      });
     }
     return Astro.redirect('/admin/carousel?ok=deleted');
   }

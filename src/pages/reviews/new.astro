@@ -2,6 +2,9 @@
 import Layout from '../../layouts/Layout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { cleanText, parseSafeInt } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 
@@ -31,10 +34,10 @@ if (Astro.request.method === 'POST') {
     }
 
     const formData = await Astro.request.formData();
-    const comentario = formData.get('comentario') as string;
-    const estrellas = parseInt(formData.get('estrellas') as string) || 5;
+    const comentario = cleanText(formData.get('comentario'), 1500);
+    const estrellas = parseSafeInt(formData.get('estrellas'), 5, 1, 5);
 
-    if (!comentario || comentario.trim().length < 10) {
+    if (!comentario || comentario.length < 10) {
       error = 'Por favor escribe una reseña de al menos 10 caracteres';
     } else if (estrellas < 1 || estrellas > 5) {
       error = 'Las estrellas deben estar entre 1 y 5';
@@ -44,8 +47,26 @@ if (Astro.request.method === 'POST') {
           'INSERT INTO reviews (user_id, nombre_autor, comentario, estrellas, activo) VALUES ($1, $2, $3, $4, false)',
           [session.id, session.nombre, comentario, estrellas]
         );
+        await logAuditEvent({
+          eventType: 'review_created',
+          severity: 'info',
+          userId: session.id,
+          userEmail: session.email,
+          ip: getClientIp(Astro.request, Astro.clientAddress),
+          path: '/reviews/new',
+          details: { estrellas },
+        });
         return Astro.redirect('/?review=success');
-      } catch (err: any) {
+      } catch (err: unknown) {
+        await logAuditEvent({
+          eventType: 'review_create_error',
+          severity: 'error',
+          userId: session.id,
+          userEmail: session.email,
+          ip: getClientIp(Astro.request, Astro.clientAddress),
+          path: '/reviews/new',
+          details: { error: err instanceof Error ? err.message : String(err) },
+        });
         error = 'Error al enviar tu reseña. Intenta de nuevo.';
       }
     }

@@ -7,6 +7,8 @@ import {
   VALID_ORDER_STATUSES,
   type OrderStatus,
 } from '../../lib/commerce';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -19,6 +21,15 @@ if (Astro.request.method === 'POST') {
   const estado = (formData.get('estado') as string) as OrderStatus;
   if (!Number.isNaN(orderId) && VALID_ORDER_STATUSES.includes(estado)) {
     await updateOrderStatus(orderId, estado);
+    await logAuditEvent({
+      eventType: 'admin_order_status_updated',
+      severity: 'info',
+      userId: session.id,
+      userEmail: session.email,
+      ip: getClientIp(Astro.request, Astro.clientAddress),
+      path: '/admin/pedidos',
+      details: { orderId, estado },
+    });
     return Astro.redirect('/admin/pedidos?ok=updated');
   }
   return Astro.redirect('/admin/pedidos');

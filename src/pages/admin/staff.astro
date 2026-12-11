@@ -2,6 +2,9 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import { queries } from '../../lib/db';
+import { cleanSingleLine, parseSafeInt, sanitizeUrl } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -15,17 +18,36 @@ if (Astro.request.method === 'POST') {
   const action = formData.get('action') as string;
 
   if (action === 'create') {
-    await queries.staff.create(
-      ((formData.get('nombre') as string) || '').trim(),
-      ((formData.get('cargo') as string) || '').trim(),
-      ((formData.get('foto_url') as string) || '').trim(),
-      parseInt(formData.get('orden') as string, 10) || 0
-    );
+    const nombre = cleanSingleLine(formData.get('nombre'), 150);
+    const cargo = cleanSingleLine(formData.get('cargo'), 100);
+    const fotoUrl = sanitizeUrl(formData.get('foto_url'), 500);
+    const orden = parseSafeInt(formData.get('orden'), 0, 0, 9999);
+    if (nombre && cargo) {
+      await queries.staff.create(nombre, cargo, fotoUrl, orden);
+      await logAuditEvent({
+        eventType: 'admin_staff_created',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/staff',
+        details: { nombre, cargo },
+      });
+    }
     return Astro.redirect('/admin/staff?ok=created');
   } else if (action === 'delete') {
     const id = parseInt(formData.get('id') as string, 10);
     if (!Number.isNaN(id)) {
       await queries.staff.delete(id);
+      await logAuditEvent({
+        eventType: 'admin_staff_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/staff',
+        details: { id },
+      });
     }
     return Astro.redirect('/admin/staff?ok=deleted');
   }

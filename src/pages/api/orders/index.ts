@@ -1,5 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getSession } from '../../../lib/auth';
+import { logAuditEvent } from '../../../lib/auditLog';
+import { getClientIp } from '../../../lib/loginSecurity';
+import { AppError, getPublicErrorMessage } from '../../../lib/sanitize';
 import {
   createOrderFromUserCart,
   getUserOrders,
@@ -33,7 +36,8 @@ export const GET: APIRoute = async ({ cookies }) => {
   }
 };
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
+  const ip = getClientIp(request, clientAddress);
   try {
     const session = await getSession({ cookies });
     if (!session) {
@@ -59,12 +63,31 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       notas: typeof body?.notas === 'string' ? body.notas : undefined,
     });
 
+    await logAuditEvent({
+      eventType: 'order_created',
+      severity: 'info',
+      userId: session.id,
+      userEmail: session.email,
+      ip,
+      path: '/api/orders',
+      details: { orderId: order.id, total: order.total, itemsCount: order.items.length },
+    });
+
     return new Response(JSON.stringify({ order }), { status: 201, headers: jsonHeaders });
-  } catch (err: any) {
-    console.error('Error en POST /api/orders:', err);
+  } catch (err: unknown) {
+    const status = err instanceof AppError ? err.status : 500;
+    if (!(err instanceof AppError)) {
+      await logAuditEvent({
+        eventType: 'api_orders_error',
+        severity: 'error',
+        ip,
+        path: '/api/orders',
+        details: { error: err instanceof Error ? err.message : String(err) },
+      });
+    }
     return new Response(
-      JSON.stringify({ error: err?.message || 'No se pudo procesar tu pedido.' }),
-      { status: 400, headers: jsonHeaders }
+      JSON.stringify({ error: getPublicErrorMessage(err, 'No se pudo procesar tu pedido. Intenta de nuevo.') }),
+      { status, headers: jsonHeaders }
     );
   }
 };

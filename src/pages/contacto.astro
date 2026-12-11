@@ -1,6 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import pool from '../lib/db';
+import { cleanSingleLine, cleanText } from '../lib/sanitize';
+import { isValidEmail, normalizeEmail } from '../lib/auth';
+import { logAuditEvent } from '../lib/auditLog';
+import { getClientIp } from '../lib/loginSecurity';
 
 let success = '';
 let error = '';
@@ -11,14 +15,13 @@ let mensaje = '';
 if (Astro.request.method === 'POST') {
   try {
     const formData = await Astro.request.formData();
-    nombre = ((formData.get('nombre') as string) || '').trim();
-    email = ((formData.get('email') as string) || '').trim().toLowerCase();
-    mensaje = ((formData.get('mensaje') as string) || '').trim();
-    const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    nombre = cleanSingleLine(formData.get('nombre'), 150);
+    email = normalizeEmail(formData.get('email') as string);
+    mensaje = cleanText(formData.get('mensaje'), 3000);
 
     if (!nombre || !email || !mensaje) {
       error = 'Por favor completa todos los campos.';
-    } else if (!emailValido) {
+    } else if (!isValidEmail(email)) {
       error = 'Ingresa un correo electrónico válido.';
     } else if (mensaje.length < 10) {
       error = 'Escribe un mensaje de al menos 10 caracteres.';
@@ -34,8 +37,15 @@ if (Astro.request.method === 'POST') {
       `);
       await pool.query(
         'INSERT INTO contact_messages (nombre, email, mensaje) VALUES ($1, $2, $3)',
-        [nombre.slice(0, 150), email.slice(0, 255), mensaje.slice(0, 3000)]
+        [nombre, email, mensaje]
       );
+      await logAuditEvent({
+        eventType: 'contact_message_sent',
+        severity: 'info',
+        userEmail: email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/contacto',
+      });
       success = '¡Gracias por escribirnos! Hemos recibido tu mensaje y te contactaremos pronto.';
       nombre = '';
       email = '';

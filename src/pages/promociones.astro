@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { queries } from '../lib/db';
+import { sanitizeHtml } from '../lib/sanitize';
 
 const promos = await queries.blogPromos.getByType('promocion');
 ---
@@ -24,7 +25,7 @@ const promos = await queries.blogPromos.getByType('promocion');
               </div>
             )}
             <h2 class="text-2xl font-display font-semibold text-gray-900 mb-4">{promo.titulo}</h2>
-            <div class="prose text-gray-600" set:html={promo.contenido} />
+            <div class="prose text-gray-600" set:html={sanitizeHtml(promo.contenido)} />
             <a href="/contacto" class="btn-primary mt-6 inline-block">Aprovechar Ahora</a>
           </div>
         ))}

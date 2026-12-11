@@ -2,6 +2,7 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { cleanSingleLine } from '../../lib/sanitize';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -19,8 +20,8 @@ if (Astro.request.method === 'POST') {
       ('hero_subtitulo', $2, 'text', 'home')
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
     [
-      formData.get('hero_titulo') as string || '',
-      formData.get('hero_subtitulo') as string || ''
+      cleanSingleLine(formData.get('hero_titulo'), 200),
+      cleanSingleLine(formData.get('hero_subtitulo'), 300)
     ]
   );
   success = 'Cambios guardados correctamente';

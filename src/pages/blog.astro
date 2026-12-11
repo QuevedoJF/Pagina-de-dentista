@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { queries } from '../lib/db';
+import { sanitizeHtml } from '../lib/sanitize';
 
 const posts = await queries.blogPromos.getByType('post');
 
@@ -39,7 +40,7 @@ function stripHtml(html: string | null | undefined): string {
                     <summary class="text-sm font-medium text-gold-600 hover:text-gold-700 cursor-pointer select-none">
                       Leer artículo completo
                     </summary>
-                    <div class="prose prose-sm text-gray-600 mt-3" set:html={post.contenido} />
+                    <div class="prose prose-sm text-gray-600 mt-3" set:html={sanitizeHtml(post.contenido)} />
                   </details>
                 )}
               </div>

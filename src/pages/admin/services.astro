@@ -2,6 +2,9 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import { queries } from '../../lib/db';
+import { cleanSingleLine, cleanText, parseSafeInt, parseSafePrice, sanitizeUrl } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -13,19 +16,38 @@ if (Astro.request.method === 'POST') {
   const action = formData.get('action') as string;
 
   if (action === 'create') {
-    await queries.services.create(
-      ((formData.get('titulo') as string) || '').trim(),
-      ((formData.get('descripcion') as string) || '').trim(),
-      parseFloat(formData.get('precio') as string) || 0,
-      ((formData.get('imagen_url') as string) || '').trim(),
-      ((formData.get('categoria') as string) || '').trim(),
-      parseInt(formData.get('orden') as string, 10) || 0
-    );
+    const titulo = cleanSingleLine(formData.get('titulo'), 200);
+    const descripcion = cleanText(formData.get('descripcion'), 1500);
+    const precio = parseSafePrice(formData.get('precio'), 0);
+    const imagenUrl = sanitizeUrl(formData.get('imagen_url'), 500);
+    const categoria = cleanSingleLine(formData.get('categoria'), 100);
+    const orden = parseSafeInt(formData.get('orden'), 0, 0, 9999);
+    if (titulo) {
+      await queries.services.create(titulo, descripcion, precio, imagenUrl, categoria, orden);
+      await logAuditEvent({
+        eventType: 'admin_service_created',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/services',
+        details: { titulo, precio, categoria },
+      });
+    }
     return Astro.redirect('/admin/services?ok=created');
   } else if (action === 'delete') {
     const id = parseInt(formData.get('id') as string, 10);
     if (!Number.isNaN(id)) {
       await queries.services.delete(id);
+      await logAuditEvent({
+        eventType: 'admin_service_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/services',
+        details: { id },
+      });
     }
     return Astro.redirect('/admin/services?ok=deleted');
   }

@@ -2,6 +2,9 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import { queries } from '../../lib/db';
+import { cleanSingleLine, sanitizeHtml, sanitizeUrl } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -14,18 +17,35 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'create') {
     const tipo = formData.get('tipo') === 'promocion' ? 'promocion' : 'post';
-    await queries.blogPromos.create(
-      tipo,
-      ((formData.get('titulo') as string) || '').trim(),
-      ((formData.get('contenido') as string) || '').trim(),
-      ((formData.get('imagen_url') as string) || '').trim(),
-      true
-    );
+    const titulo = cleanSingleLine(formData.get('titulo'), 250);
+    const contenido = sanitizeHtml(formData.get('contenido'), 15000);
+    const imagenUrl = sanitizeUrl(formData.get('imagen_url'), 500);
+    if (titulo) {
+      await queries.blogPromos.create(tipo, titulo, contenido, imagenUrl, true);
+      await logAuditEvent({
+        eventType: 'admin_blog_created',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/blog',
+        details: { tipo, titulo },
+      });
+    }
     return Astro.redirect('/admin/blog?ok=created');
   } else if (action === 'delete') {
     const id = parseInt(formData.get('id') as string, 10);
     if (!Number.isNaN(id)) {
       await queries.blogPromos.delete(id);
+      await logAuditEvent({
+        eventType: 'admin_blog_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/blog',
+        details: { id },
+      });
     }
     return Astro.redirect('/admin/blog?ok=deleted');
   }

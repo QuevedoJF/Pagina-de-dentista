@@ -10,6 +10,9 @@ import {
   isValidEmail,
   sanitizeNextPath,
 } from '../lib/auth';
+import { cleanSingleLine } from '../lib/sanitize';
+import { logAuditEvent } from '../lib/auditLog';
+import { getClientIp } from '../lib/loginSecurity';
 
 const queryNext = Astro.url.searchParams.get('next');
 const existingSession = await getSession(Astro);
@@ -25,7 +28,7 @@ let nextPath = queryNext ? sanitizeNextPath(queryNext, '') : '';
 if (Astro.request.method === 'POST') {
   try {
     const formData = await Astro.request.formData();
-    nombreInput = ((formData.get('nombre') as string) || '').trim();
+    nombreInput = cleanSingleLine(formData.get('nombre'), 100);
     emailInput = normalizeEmail(formData.get('email') as string);
     const password = (formData.get('password') as string) || '';
     const confirmPassword = (formData.get('confirmPassword') as string) || '';
@@ -58,6 +61,14 @@ if (Astro.request.method === 'POST') {
           rol: newUser.rol,
         });
         Astro.cookies.set('session', sessionValue, sessionCookieOptions);
+        await logAuditEvent({
+          eventType: 'user_registered',
+          severity: 'info',
+          userId: newUser.id,
+          userEmail: newUser.email,
+          ip: getClientIp(Astro.request, Astro.clientAddress),
+          path: '/register',
+        });
         return Astro.redirect(sanitizeNextPath(nextPath, '/'));
       }
     }

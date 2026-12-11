@@ -3,6 +3,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import { queries } from '../../lib/db';
 import pool from '../../lib/db';
+import { cleanSingleLine, cleanText } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -17,28 +20,46 @@ if (Astro.request.method === 'POST') {
   const action = formData.get('action') as string;
 
   if (action === 'save-title') {
-    await queries.siteConfig.upsert('faq_titulo', formData.get('faq_titulo') as string || '', 'text', 'faq');
+    await queries.siteConfig.upsert('faq_titulo', cleanSingleLine(formData.get('faq_titulo'), 200), 'text', 'faq');
     success = 'Título guardado correctamente';
   } else if (action === 'add') {
-    const pregunta = formData.get('pregunta') as string;
-    const respuesta = formData.get('respuesta') as string;
+    const pregunta = cleanSingleLine(formData.get('pregunta'), 500);
+    const respuesta = cleanText(formData.get('respuesta'), 3000);
     if (pregunta && respuesta) {
       await queries.faq.create(pregunta, respuesta);
+      await logAuditEvent({
+        eventType: 'admin_faq_created',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/faq',
+        details: { pregunta },
+      });
       success = 'Pregunta agregada correctamente';
     } else {
       error = 'Todos los campos son requeridos';
     }
   } else if (action === 'delete') {
-    const id = parseInt(formData.get('id') as string);
-    if (id) {
+    const id = parseInt(formData.get('id') as string, 10);
+    if (!Number.isNaN(id) && id > 0) {
       await queries.faq.delete(id);
+      await logAuditEvent({
+        eventType: 'admin_faq_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/faq',
+        details: { id },
+      });
       success = 'Pregunta eliminada';
     }
   } else if (action === 'update') {
-    const id = parseInt(formData.get('id') as string);
-    const pregunta = formData.get('pregunta') as string;
-    const respuesta = formData.get('respuesta') as string;
-    if (id && pregunta && respuesta) {
+    const id = parseInt(formData.get('id') as string, 10);
+    const pregunta = cleanSingleLine(formData.get('pregunta'), 500);
+    const respuesta = cleanText(formData.get('respuesta'), 3000);
+    if (!Number.isNaN(id) && id > 0 && pregunta && respuesta) {
       await queries.faq.update(id, pregunta, respuesta);
       success = 'Pregunta actualizada';
     }

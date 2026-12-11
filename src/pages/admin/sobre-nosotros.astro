@@ -2,6 +2,9 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { cleanSingleLine, sanitizeHtml, sanitizeUrl } from '../../lib/sanitize';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -24,15 +27,23 @@ await pool.query(`INSERT INTO site_config (clave, valor, tipo, categoria)
         ('vision_contenido', $7, 'html', 'vision')
       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, categoria = EXCLUDED.categoria`,
       [
-        formData.get('sobre_titulo') as string || '',
-        formData.get('sobre_contenido') as string || '',
-        formData.get('sobre_imagen') as string || '',
-        formData.get('mision_titulo') as string || '',
-        formData.get('mision_contenido') as string || '',
-        formData.get('vision_titulo') as string || '',
-        formData.get('vision_contenido') as string || ''
+        cleanSingleLine(formData.get('sobre_titulo'), 200),
+        sanitizeHtml(formData.get('sobre_contenido'), 15000),
+        sanitizeUrl(formData.get('sobre_imagen'), 500),
+        cleanSingleLine(formData.get('mision_titulo'), 200),
+        sanitizeHtml(formData.get('mision_contenido'), 15000),
+        cleanSingleLine(formData.get('vision_titulo'), 200),
+        sanitizeHtml(formData.get('vision_contenido'), 15000),
       ]
     );
+  await logAuditEvent({
+    eventType: 'admin_config_updated',
+    severity: 'info',
+    userId: session.id,
+    userEmail: session.email,
+    ip: getClientIp(Astro.request, Astro.clientAddress),
+    path: '/admin/sobre-nosotros',
+  });
   success = 'Cambios guardados correctamente';
 }
 

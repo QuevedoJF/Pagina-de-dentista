@@ -2,6 +2,7 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { cleanSingleLine, sanitizeUrl } from '../../lib/sanitize';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -23,12 +24,12 @@ if (Astro.request.method === 'POST') {
       ('resultados_despues_etiqueta', $6, 'text', 'resultados')
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
     [
-      formData.get('resultados_titulo') as string || '',
-      formData.get('resultados_subtitulo') as string || '',
-      formData.get('resultados_antes_imagen') as string || '',
-      formData.get('resultados_antes_etiqueta') as string || '',
-      formData.get('resultados_despues_imagen') as string || '',
-      formData.get('resultados_despues_etiqueta') as string || ''
+      cleanSingleLine(formData.get('resultados_titulo'), 200),
+      cleanSingleLine(formData.get('resultados_subtitulo'), 300),
+      sanitizeUrl(formData.get('resultados_antes_imagen'), 500),
+      cleanSingleLine(formData.get('resultados_antes_etiqueta'), 100),
+      sanitizeUrl(formData.get('resultados_despues_imagen'), 500),
+      cleanSingleLine(formData.get('resultados_despues_etiqueta'), 100)
     ]
   );
   success = 'Cambios guardados correctamente';

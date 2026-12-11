@@ -2,6 +2,8 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
 import pool from '../../lib/db';
+import { logAuditEvent } from '../../lib/auditLog';
+import { getClientIp } from '../../lib/loginSecurity';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
@@ -18,12 +20,39 @@ if (Astro.request.method === 'POST') {
   if (!Number.isNaN(id)) {
     if (action === 'approve') {
       await pool.query('UPDATE reviews SET activo = true WHERE id = $1', [id]);
+      await logAuditEvent({
+        eventType: 'admin_review_approved',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/reviews',
+        details: { id },
+      });
       success = 'Reseña aprobada y publicada';
     } else if (action === 'hide') {
       await pool.query('UPDATE reviews SET activo = false WHERE id = $1', [id]);
+      await logAuditEvent({
+        eventType: 'admin_review_hidden',
+        severity: 'info',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/reviews',
+        details: { id },
+      });
       success = 'Reseña ocultada del sitio';
     } else if (action === 'delete') {
       await pool.query('DELETE FROM reviews WHERE id = $1', [id]);
+      await logAuditEvent({
+        eventType: 'admin_review_deleted',
+        severity: 'warn',
+        userId: session.id,
+        userEmail: session.email,
+        ip: getClientIp(Astro.request, Astro.clientAddress),
+        path: '/admin/reviews',
+        details: { id },
+      });
       success = 'Reseña eliminada permanentemente';
     }
   }
