@@ -4,3 +4,5 @@ dist/
 .env
 database/
 sql/
+.vercel
+.env*
