@@ -1,211 +1,239 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getSession } from '../../lib/auth';
-import { queries } from '../../lib/db';
+import pool from '../../lib/db';
 
 const session = await getSession(Astro);
 if (!session || session.rol !== 'admin') {
   return Astro.redirect('/login');
 }
 
+const [
+  usersCount,
+  reviewsCount,
+  servicesCount,
+  staffCount,
+  carouselCount,
+  postsCount,
+  promosCount,
+  ordersCount,
+] = await Promise.all([
+  pool.query('SELECT COUNT(*)::int AS c FROM users'),
+  pool.query('SELECT COUNT(*)::int AS c FROM reviews WHERE activo = true'),
+  pool.query('SELECT COUNT(*)::int AS c FROM services_costs WHERE activo = true'),
+  pool.query('SELECT COUNT(*)::int AS c FROM staff WHERE activo = true'),
+  pool.query('SELECT COUNT(*)::int AS c FROM carousel WHERE activo = true'),
+  pool.query("SELECT COUNT(*)::int AS c FROM blog_promos WHERE tipo = 'post' AND visible = true"),
+  pool.query("SELECT COUNT(*)::int AS c FROM blog_promos WHERE tipo = 'promocion' AND visible = true"),
+  pool.query('SELECT COUNT(*)::int AS c FROM orders').catch(() => ({ rows: [{ c: 0 }] })),
+]);
+
 const stats = {
-  users: (await queries.users.getAll()).length,
-  reviews: (await queries.reviews.getActive()).length,
-  services: (await queries.services.getActive()).length,
-  staff: (await queries.staff.getActive()).length,
-  carousel: (await queries.carousel.getActive()).length,
-  posts: (await queries.blogPromos.getByType('post')).length,
-  promos: (await queries.blogPromos.getByType('promocion')).length,
+  users: usersCount.rows[0]?.c ?? 0,
+  reviews: reviewsCount.rows[0]?.c ?? 0,
+  services: servicesCount.rows[0]?.c ?? 0,
+  staff: staffCount.rows[0]?.c ?? 0,
+  carousel: carouselCount.rows[0]?.c ?? 0,
+  posts: postsCount.rows[0]?.c ?? 0,
+  promos: promosCount.rows[0]?.c ?? 0,
+  orders: ordersCount.rows[0]?.c ?? 0,
 };
 ---
 
-<AdminLayout title="Dashboard - Admin">
-  <div class="min-h-screen bg-gray-100">
-    <nav class="bg-white shadow-sm">
-      <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-        <h1 class="text-2xl font-display font-bold text-gray-900">Panel de Control</h1>
+<AdminLayout title="Dashboard">
+  <div class="max-w-7xl mx-auto">
+    <div class="mb-6">
+      <h1 class="text-2xl sm:text-3xl font-display font-bold text-gray-900">Panel de Control</h1>
+      <p class="text-gray-600 mt-1">Bienvenido, {session.nombre}</p>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
+      <div class="bg-white p-5 sm:p-6 rounded-xl shadow-md">
+        <p class="text-sm text-gray-500 mb-1">Usuarios</p>
+        <p class="text-2xl sm:text-3xl font-bold text-gray-900">{stats.users}</p>
+      </div>
+      <div class="bg-white p-5 sm:p-6 rounded-xl shadow-md">
+        <p class="text-sm text-gray-500 mb-1">Reseñas activas</p>
+        <p class="text-2xl sm:text-3xl font-bold text-gray-900">{stats.reviews}</p>
+      </div>
+      <div class="bg-white p-5 sm:p-6 rounded-xl shadow-md">
+        <p class="text-sm text-gray-500 mb-1">Servicios</p>
+        <p class="text-2xl sm:text-3xl font-bold text-gray-900">{stats.services}</p>
+      </div>
+      <div class="bg-white p-5 sm:p-6 rounded-xl shadow-md">
+        <p class="text-sm text-gray-500 mb-1">Staff</p>
+        <p class="text-2xl sm:text-3xl font-bold text-gray-900">{stats.staff}</p>
+      </div>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      <a href="/admin/pedidos" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
         <div class="flex items-center gap-4">
-          <span class="text-gray-600">Bienvenido, {session?.nombre}</span>
-          <a href="/admin/logout" class="text-red-600 hover:text-red-700 font-medium">Cerrar Sesión</a>
+          <div class="w-12 h-12 bg-emerald-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-emerald-200 transition-colors">
+            <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Pedidos</h3>
+            <p class="text-sm text-gray-500">{stats.orders} registrados</p>
+          </div>
         </div>
-      </div>
-    </nav>
+      </a>
 
-    <main class="max-w-7xl mx-auto px-4 py-8">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
-        <div class="bg-white p-6 rounded-xl shadow-md">
-          <p class="text-sm text-gray-500 mb-1">Usuarios</p>
-          <p class="text-3xl font-bold text-gray-900">{stats.users}</p>
+      <a href="/admin/carousel" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-primary-200 transition-colors">
+            <svg class="w-6 h-6 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Carrusel</h3>
+            <p class="text-sm text-gray-500">{stats.carousel} imágenes</p>
+          </div>
         </div>
-        <div class="bg-white p-6 rounded-xl shadow-md">
-          <p class="text-sm text-gray-500 mb-1">Reseñas</p>
-          <p class="text-3xl font-bold text-gray-900">{stats.reviews}</p>
+      </a>
+
+      <a href="/admin/services" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-gold-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-gold-200 transition-colors">
+            <svg class="w-6 h-6 text-gold-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Servicios</h3>
+            <p class="text-sm text-gray-500">Gestionar precios</p>
+          </div>
         </div>
-        <div class="bg-white p-6 rounded-xl shadow-md">
-          <p class="text-sm text-gray-500 mb-1">Servicios</p>
-          <p class="text-3xl font-bold text-gray-900">{stats.services}</p>
+      </a>
+
+      <a href="/admin/staff" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-green-200 transition-colors">
+            <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Staff</h3>
+            <p class="text-sm text-gray-500">{stats.staff} miembros</p>
+          </div>
         </div>
-        <div class="bg-white p-6 rounded-xl shadow-md">
-          <p class="text-sm text-gray-500 mb-1">Staff</p>
-          <p class="text-3xl font-bold text-gray-900">{stats.staff}</p>
+      </a>
+
+      <a href="/admin/reviews" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-purple-200 transition-colors">
+            <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Reseñas</h3>
+            <p class="text-sm text-gray-500">Moderación</p>
+          </div>
         </div>
-      </div>
+      </a>
 
-      <div class="grid md:grid-cols-3 gap-6">
-        <a href="/admin/carousel" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center group-hover:bg-primary-200 transition-colors">
-              <svg class="w-6 h-6 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Carrusel</h3>
-              <p class="text-sm text-gray-500">{stats.carousel} imágenes</p>
-            </div>
+      <a href="/admin/blog" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-blue-200 transition-colors">
+            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">Blog y Promos</h3>
+            <p class="text-sm text-gray-500">{stats.posts} posts · {stats.promos} promos</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/services" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-gold-100 rounded-lg flex items-center justify-center group-hover:bg-gold-200 transition-colors">
-              <svg class="w-6 h-6 text-gold-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Servicios</h3>
-              <p class="text-sm text-gray-500">Gestionar precios</p>
-            </div>
+      <a href="/admin/inicio" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-amber-200 transition-colors">
+            <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">Inicio</h3>
+            <p class="text-sm text-gray-500">Hero y secciones</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/staff" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center group-hover:bg-green-200 transition-colors">
-              <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Staff</h3>
-              <p class="text-sm text-gray-500">{stats.staff} miembros</p>
-            </div>
+      <a href="/admin/resultados" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-teal-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-teal-200 transition-colors">
+            <svg class="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">Resultados</h3>
+            <p class="text-sm text-gray-500">Comparador antes/después</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/reviews" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center group-hover:bg-purple-200 transition-colors">
-              <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Reseñas</h3>
-              <p class="text-sm text-gray-500">Moderación</p>
-            </div>
+      <a href="/admin/sobre-nosotros" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-cyan-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-cyan-200 transition-colors">
+            <svg class="w-6 h-6 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">Sobre Nosotros</h3>
+            <p class="text-sm text-gray-500">Misión y visión</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/blog" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center group-hover:bg-blue-200 transition-colors">
-              <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Blog</h3>
-              <p class="text-sm text-gray-500">{stats.posts} posts</p>
-            </div>
+      <a href="/admin/cta" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-rose-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-rose-200 transition-colors">
+            <svg class="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.539-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">CTA</h3>
+            <p class="text-sm text-gray-500">Llamado a la acción</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/inicio" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center group-hover:bg-amber-200 transition-colors">
-              <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Inicio</h3>
-              <p class="text-sm text-gray-500">Hero y secciones</p>
-            </div>
+      <a href="/admin/faq" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-indigo-200 transition-colors">
+            <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
           </div>
-        </a>
+          <div>
+            <h3 class="font-semibold text-gray-900">FAQ</h3>
+            <p class="text-sm text-gray-500">Preguntas frecuentes</p>
+          </div>
+        </div>
+      </a>
 
-        <a href="/admin/resultados" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-teal-100 rounded-lg flex items-center justify-center group-hover:bg-teal-200 transition-colors">
-              <svg class="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Resultados</h3>
-              <p class="text-sm text-gray-500">Comparador antes/después</p>
-            </div>
+      <a href="/admin/footer" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-gray-200 transition-colors">
+            <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
           </div>
-        </a>
-
-        <a href="/admin/sobre-nosotros" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-cyan-100 rounded-lg flex items-center justify-center group-hover:bg-cyan-200 transition-colors">
-              <svg class="w-6 h-6 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Sobre Nosotros</h3>
-              <p class="text-sm text-gray-500">Misión y visión</p>
-            </div>
+          <div>
+            <h3 class="font-semibold text-gray-900">Footer</h3>
+            <p class="text-sm text-gray-500">Pie de página</p>
           </div>
-        </a>
-
-        <a href="/admin/cta" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-rose-100 rounded-lg flex items-center justify-center group-hover:bg-rose-200 transition-colors">
-              <svg class="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.539-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">CTA</h3>
-              <p class="text-sm text-gray-500">Llamado a la acción</p>
-            </div>
-          </div>
-        </a>
-
-        <a href="/admin/faq" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
-              <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">FAQ</h3>
-              <p class="text-sm text-gray-500">Preguntas frecuentes</p>
-            </div>
-          </div>
-        </a>
-
-        <a href="/admin/footer" class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow group">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center group-hover:bg-gray-200 transition-colors">
-              <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-              </svg>
-            </div>
-            <div>
-              <h3 class="font-semibold text-gray-900">Footer</h3>
-              <p class="text-sm text-gray-500">Pie de página</p>
-            </div>
-          </div>
-        </a>
-      </div>
-    </main>
+        </div>
+      </a>
+    </div>
   </div>
-</Layout>
+</AdminLayout>

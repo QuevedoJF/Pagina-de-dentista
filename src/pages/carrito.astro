@@ -1,0 +1,417 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getSession } from '../lib/auth';
+
+const session = await getSession(Astro);
+---
+
+<Layout title="Carrito de Compras">
+  <section class="py-12 sm:py-16 bg-gradient-to-br from-gray-50 via-white to-gold-50 min-h-[75vh]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 sm:mb-10">
+        <div>
+          <h1 class="section-title mb-1">Tu Carrito</h1>
+          <p class="text-gray-600 text-sm sm:text-base">
+            Revisa tus tratamientos seleccionados y confirma tu pedido.
+          </p>
+        </div>
+        <a href="/servicios" class="text-gold-600 hover:text-gold-700 font-medium text-sm inline-flex items-center gap-1">
+          ← Seguir viendo servicios
+        </a>
+      </div>
+
+      <!-- Estado de carga -->
+      <div id="cart-loading" class="bg-white rounded-2xl shadow-md p-10 text-center text-gray-500">
+        Cargando tu carrito...
+      </div>
+
+      <!-- Carrito vacío -->
+      <div id="cart-empty" class="hidden bg-white rounded-2xl shadow-md p-10 sm:p-14 text-center">
+        <div class="w-16 h-16 bg-gold-50 text-gold-600 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+          </svg>
+        </div>
+        <h2 class="text-xl font-display font-semibold text-gray-900 mb-2">Tu carrito está vacío</h2>
+        <p class="text-gray-600 mb-6 text-sm sm:text-base">Explora nuestros tratamientos dentales y agrega los que necesites.</p>
+        <a href="/servicios" class="btn-primary inline-block">Explorar Servicios</a>
+      </div>
+
+      <!-- Contenido del carrito -->
+      <div id="cart-content" class="hidden grid lg:grid-cols-3 gap-6 sm:gap-8 items-start">
+        <div class="lg:col-span-2 space-y-4">
+          <div class="bg-white rounded-2xl shadow-md overflow-hidden">
+            <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+              <h2 class="font-semibold text-gray-900">
+                Servicios seleccionados (<span id="cart-items-count">0</span>)
+              </h2>
+              <button
+                type="button"
+                id="clear-cart-btn"
+                class="text-xs sm:text-sm text-red-600 hover:text-red-700 font-medium"
+              >
+                Vaciar carrito
+              </button>
+            </div>
+            <div id="cart-items-list" class="divide-y divide-gray-100"></div>
+          </div>
+        </div>
+
+        <!-- Resumen / Checkout -->
+        <aside class="bg-white rounded-2xl shadow-md p-6 space-y-5 lg:sticky lg:top-24">
+          <h2 class="text-xl font-display font-semibold text-gray-900">Resumen del Pedido</h2>
+
+          <div class="space-y-2.5 text-sm border-b border-gray-100 pb-4">
+            <div class="flex justify-between text-gray-600">
+              <span>Artículos</span>
+              <span id="summary-count">0</span>
+            </div>
+            <div class="flex justify-between text-base font-bold text-gray-900 pt-2">
+              <span>Total</span>
+              <span id="summary-total" class="text-gold-600 text-xl">$0.00</span>
+            </div>
+          </div>
+
+          <div id="checkout-error" class="hidden p-3.5 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm" role="alert"></div>
+
+          {session ? (
+            <form id="checkout-form" class="space-y-4">
+              <div class="p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
+                Pedido asociado a <strong class="text-gray-900">{session.nombre}</strong> ({session.email})
+              </div>
+
+              <div>
+                <label for="order-telefono" class="block text-sm font-medium text-gray-700 mb-1">
+                  Teléfono de contacto (opcional)
+                </label>
+                <input
+                  id="order-telefono"
+                  name="telefono"
+                  type="tel"
+                  maxlength="40"
+                  placeholder="Ej. +51 987 654 321"
+                  class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-gold-500 focus:border-gold-500"
+                />
+              </div>
+
+              <div>
+                <label for="order-notas" class="block text-sm font-medium text-gray-700 mb-1">
+                  Notas o horario preferido (opcional)
+                </label>
+                <textarea
+                  id="order-notas"
+                  name="notas"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Indica si prefieres mañana/tarde o alguna observación..."
+                  class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-gold-500 focus:border-gold-500 resize-none"
+                ></textarea>
+              </div>
+
+              <button
+                type="submit"
+                id="confirm-order-btn"
+                class="w-full btn-primary py-3.5 text-base font-semibold disabled:opacity-50"
+              >
+                Confirmar Pedido
+              </button>
+            </form>
+          ) : (
+            <div class="space-y-3">
+              <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs leading-relaxed">
+                Inicia sesión o crea una cuenta para confirmar tu pedido. <strong>Conservaremos tu carrito automáticamente.</strong>
+              </div>
+              <a
+                href="/login?next=/carrito"
+                id="guest-checkout-btn"
+                class="block w-full text-center btn-primary py-3.5 text-base font-semibold"
+              >
+                Iniciar Sesión para Confirmar
+              </a>
+              <a
+                href="/register?next=/carrito"
+                class="block w-full text-center btn-secondary py-2.5 text-sm font-medium"
+              >
+                Crear Cuenta Nueva
+              </a>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal / Pantalla de Confirmación de Pedido -->
+  <div id="order-success-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h2 class="text-2xl font-display font-bold text-gray-900">¡Pedido Confirmado!</h2>
+        <p class="text-gray-600 text-sm mt-1">
+          Pedido <strong id="confirmed-order-id">#0</strong> registrado con éxito.
+        </p>
+      </div>
+
+      <div class="bg-gray-50 rounded-xl p-4 space-y-2 text-sm mb-6">
+        <div class="flex justify-between">
+          <span class="text-gray-500">Estado</span>
+          <span id="confirmed-order-status" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 uppercase">pendiente</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-500">Total</span>
+          <strong id="confirmed-order-total" class="text-gold-700 text-base">$0.00</strong>
+        </div>
+      </div>
+
+      <div class="mb-6">
+        <h3 class="text-sm font-semibold text-gray-800 mb-2">Detalle de tratamientos</h3>
+        <ul id="confirmed-order-items" class="divide-y divide-gray-100 text-sm"></ul>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <a href="/mis-pedidos" class="flex-1 text-center btn-primary py-3 text-sm font-semibold">
+          Ver Mis Pedidos
+        </a>
+        <a href="/servicios" class="flex-1 text-center btn-secondary py-3 text-sm font-semibold">
+          Seguir Explorando
+        </a>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import {
+    syncAndLoadCart,
+    updateCartItemQuantity,
+    removeCartItem,
+    clearAllCart,
+    clearGuestCartStorage,
+    readGuestCart,
+    updateCartBadges,
+    formatCurrency,
+    type CartState,
+  } from '../lib/cartClient';
+
+  const loadingEl = document.getElementById('cart-loading');
+  const emptyEl = document.getElementById('cart-empty');
+  const contentEl = document.getElementById('cart-content');
+  const listEl = document.getElementById('cart-items-list');
+  const countEl = document.getElementById('cart-items-count');
+  const summaryCountEl = document.getElementById('summary-count');
+  const summaryTotalEl = document.getElementById('summary-total');
+  const clearBtn = document.getElementById('clear-cart-btn');
+  const checkoutForm = document.getElementById('checkout-form') as HTMLFormElement | null;
+  const confirmBtn = document.getElementById('confirm-order-btn') as HTMLButtonElement | null;
+  const checkoutErrorEl = document.getElementById('checkout-error');
+
+  const modalEl = document.getElementById('order-success-modal');
+  const confirmedIdEl = document.getElementById('confirmed-order-id');
+  const confirmedStatusEl = document.getElementById('confirmed-order-status');
+  const confirmedTotalEl = document.getElementById('confirmed-order-total');
+  const confirmedItemsEl = document.getElementById('confirmed-order-items');
+
+  function showError(msg: string) {
+    if (!checkoutErrorEl) return;
+    if (!msg) {
+      checkoutErrorEl.classList.add('hidden');
+      checkoutErrorEl.textContent = '';
+    } else {
+      checkoutErrorEl.textContent = msg;
+      checkoutErrorEl.classList.remove('hidden');
+    }
+  }
+
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderCart(state: CartState) {
+    loadingEl?.classList.add('hidden');
+    showError('');
+
+    if (!state.items || state.items.length === 0) {
+      contentEl?.classList.add('hidden');
+      emptyEl?.classList.remove('hidden');
+      return;
+    }
+
+    emptyEl?.classList.add('hidden');
+    contentEl?.classList.remove('hidden');
+
+    if (countEl) countEl.textContent = String(state.totalItems);
+    if (summaryCountEl) summaryCountEl.textContent = String(state.totalItems);
+    if (summaryTotalEl) summaryTotalEl.textContent = formatCurrency(state.total);
+
+    if (!listEl) return;
+    listEl.innerHTML = state.items
+      .map(
+        (item) => `
+          <div class="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="flex items-center gap-4 flex-1 min-w-0">
+              ${
+                item.imagenUrl
+                  ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.titulo)}" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover flex-shrink-0 bg-gray-100" />`
+                  : `<div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-gold-50 flex items-center justify-center text-gold-600 flex-shrink-0 font-display font-bold">CD</div>`
+              }
+              <div class="min-w-0">
+                <span class="text-xs font-medium uppercase tracking-wider text-gold-600">${escapeHtml(item.categoria)}</span>
+                <h3 class="font-display font-semibold text-gray-900 text-base sm:text-lg truncate">${escapeHtml(item.titulo)}</h3>
+                <p class="text-sm text-gray-500">Precio unitario: ${formatCurrency(item.precioUnitario)}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
+              <div class="inline-flex items-center border border-gray-300 rounded-lg overflow-hidden">
+                <button type="button" data-qty-dec="${item.serviceId}" data-current-qty="${item.cantidad}" aria-label="Disminuir cantidad" class="px-3 py-1.5 text-gray-700 hover:bg-gray-100 font-semibold">−</button>
+                <span class="px-3 py-1.5 text-sm font-semibold text-gray-900 min-w-[36px] text-center">${item.cantidad}</span>
+                <button type="button" data-qty-inc="${item.serviceId}" data-current-qty="${item.cantidad}" aria-label="Aumentar cantidad" class="px-3 py-1.5 text-gray-700 hover:bg-gray-100 font-semibold">+</button>
+              </div>
+
+              <div class="text-right min-w-[88px]">
+                <p class="text-base font-bold text-gray-900">${formatCurrency(item.subtotal)}</p>
+                <button type="button" data-remove-item="${item.serviceId}" class="text-xs text-red-600 hover:text-red-700 font-medium mt-0.5">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
+    listEl.querySelectorAll<HTMLButtonElement>('[data-qty-dec]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.qtyDec);
+        const cur = Number(btn.dataset.currentQty);
+        btn.disabled = true;
+        try {
+          const next = await updateCartItemQuantity(id, cur - 1);
+          renderCart(next);
+        } catch (err: any) {
+          showError(err?.message || 'Error al actualizar cantidad.');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    listEl.querySelectorAll<HTMLButtonElement>('[data-qty-inc]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.qtyInc);
+        const cur = Number(btn.dataset.currentQty);
+        btn.disabled = true;
+        try {
+          const next = await updateCartItemQuantity(id, cur + 1);
+          renderCart(next);
+        } catch (err: any) {
+          showError(err?.message || 'Error al actualizar cantidad.');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    listEl.querySelectorAll<HTMLButtonElement>('[data-remove-item]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.removeItem);
+        btn.disabled = true;
+        try {
+          const next = await removeCartItem(id);
+          renderCart(next);
+        } catch (err: any) {
+          showError(err?.message || 'Error al eliminar el servicio.');
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  clearBtn?.addEventListener('click', async () => {
+    if (!window.confirm('¿Seguro que deseas vaciar todo tu carrito?')) return;
+    try {
+      const cleared = await clearAllCart();
+      renderCart(cleared);
+    } catch (err: any) {
+      showError(err?.message || 'No se pudo vaciar el carrito.');
+    }
+  });
+
+  checkoutForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showError('');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Procesando pedido...';
+    }
+
+    const telefono = (document.getElementById('order-telefono') as HTMLInputElement | null)?.value || '';
+    const notas = (document.getElementById('order-notas') as HTMLTextAreaElement | null)?.value || '';
+
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          telefono,
+          notas,
+          guestItems: readGuestCart(),
+        }),
+      });
+
+      if (res.status === 401) {
+        window.location.href = '/login?next=/carrito';
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'No se pudo confirmar tu pedido.');
+      }
+
+      clearGuestCartStorage();
+      updateCartBadges(0);
+      renderCart({ authenticated: true, items: [], totalItems: 0, total: 0 });
+
+      const order = data.order;
+      if (confirmedIdEl) confirmedIdEl.textContent = `#${order.id}`;
+      if (confirmedStatusEl) confirmedStatusEl.textContent = order.estado;
+      if (confirmedTotalEl) confirmedTotalEl.textContent = formatCurrency(order.total);
+      if (confirmedItemsEl) {
+        confirmedItemsEl.innerHTML = order.items
+          .map(
+            (it: any) => `
+              <li class="py-2 flex justify-between gap-2">
+                <span class="text-gray-700">${escapeHtml(it.tituloProducto)} × ${it.cantidad}</span>
+                <span class="font-medium text-gray-900">${formatCurrency(it.subtotal)}</span>
+              </li>
+            `
+          )
+          .join('');
+      }
+      modalEl?.classList.remove('hidden');
+      modalEl?.classList.add('flex');
+    } catch (err: any) {
+      showError(err?.message || 'Error inesperado al confirmar el pedido.');
+    } finally {
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Confirmar Pedido';
+      }
+    }
+  });
+
+  syncAndLoadCart({ hydrateGuest: true })
+    .then(renderCart)
+    .catch((err) => {
+      loadingEl?.classList.add('hidden');
+      emptyEl?.classList.remove('hidden');
+      showError(err?.message || 'No se pudo cargar tu carrito.');
+    });
+</script>

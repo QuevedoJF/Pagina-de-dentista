@@ -18,11 +18,11 @@ await pool.query(`INSERT INTO site_config (clave, valor, tipo, categoria)
         ('sobre_nosotros_titulo', $1, 'text', 'sobre_nosotros'),
         ('sobre_nosotros_contenido', $2, 'html', 'sobre_nosotros'),
         ('sobre_nosotros_imagen', $3, 'image', 'sobre_nosotros'),
-        ('mision_titulo', $4, 'text', 'sobre_nosotros'),
-        ('mision_contenido', $5, 'html', 'sobre_nosotros'),
-        ('vision_titulo', $6, 'text', 'sobre_nosotros'),
-        ('vision_contenido', $7, 'html', 'sobre_nosotros')
-      ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
+        ('mision_titulo', $4, 'text', 'mision'),
+        ('mision_contenido', $5, 'html', 'mision'),
+        ('vision_titulo', $6, 'text', 'vision'),
+        ('vision_contenido', $7, 'html', 'vision')
+      ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, categoria = EXCLUDED.categoria`,
       [
         formData.get('sobre_titulo') as string || '',
         formData.get('sobre_contenido') as string || '',
@@ -37,7 +37,9 @@ await pool.query(`INSERT INTO site_config (clave, valor, tipo, categoria)
 }
 
 const config: Record<string, string> = {};
-const result = await pool.query('SELECT clave, valor FROM site_config WHERE categoria = $1', ['sobre_nosotros']);
+const result = await pool.query(
+  "SELECT clave, valor FROM site_config WHERE categoria IN ('sobre_nosotros', 'mision', 'vision')"
+);
 result.rows.forEach(row => { config[row.clave] = row.valor || ''; });
 ---
 

@@ -24,15 +24,15 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- -----------------------------------------------------
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL UNIQUE,
-    email VARCHAR(255),
+    nombre VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
     rol VARCHAR(20) DEFAULT 'user' CHECK (rol IN ('admin', 'user')),
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_users_nombre ON users(nombre);
-CREATE INDEX idx_users_email ON users(email);
+CREATE UNIQUE INDEX idx_users_email_lower ON users(LOWER(email));
 
 -- -----------------------------------------------------
 -- TABLA: staff
@@ -164,10 +164,54 @@ CREATE TABLE IF NOT EXISTS captcha_used_nonces (
 CREATE INDEX IF NOT EXISTS idx_captcha_used_nonces_expires ON captcha_used_nonces(expires_at);
 
 -- -----------------------------------------------------
+-- TABLA: cart_items (Carrito sincronizado por usuario)
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS cart_items (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    service_id INTEGER NOT NULL REFERENCES services_costs(id) ON DELETE CASCADE,
+    cantidad INTEGER NOT NULL CHECK (cantidad > 0 AND cantidad <= 99),
+    fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, service_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items(user_id);
+
+-- -----------------------------------------------------
+-- TABLA: orders (Pedidos realizados por usuarios)
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS orders (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    total NUMERIC(10,2) NOT NULL CHECK (total >= 0),
+    estado VARCHAR(30) NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'confirmado', 'completado', 'cancelado')),
+    telefono_contacto VARCHAR(40),
+    notas TEXT,
+    fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_fecha ON orders(fecha_creacion DESC);
+
+-- -----------------------------------------------------
+-- TABLA: order_items (Detalle de servicios/productos por pedido)
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    product_id INTEGER REFERENCES services_costs(id) ON DELETE SET NULL,
+    titulo_producto VARCHAR(200) NOT NULL,
+    cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+    precio_unitario NUMERIC(10,2) NOT NULL CHECK (precio_unitario >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+
+-- -----------------------------------------------------
 -- DATOS INICIALES: Admin por defecto
 -- -----------------------------------------------------
 INSERT INTO users (nombre, email, password, rol)
-VALUES ('admin', NULL, 'admin173', 'admin');
+VALUES ('Administrador', 'admin@clinica-dental.lux', '$2b$12$placeholder_reemplazar_con_hash_bcrypt', 'admin');
 
 -- -----------------------------------------------------
 -- DATOS INICIALES: Configuración del sitio

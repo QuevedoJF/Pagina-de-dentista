@@ -1,8 +1,5 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { queries } from '../lib/db';
-
-const services = await queries.services.getActive();
 ---
 
 <Layout title="Paquetes Dentales">
@@ -16,7 +13,7 @@ const services = await queries.services.getActive();
       <div class="grid md:grid-cols-3 gap-8">
         <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-8 border border-white/20">
           <h3 class="text-2xl font-display font-semibold mb-4">Básico</h3>
-          <p class="text-gray-300 mb-6">Limpieza, revisión y-rays</p>
+          <p class="text-gray-300 mb-6">Limpieza, revisión y radiografías</p>
           <ul class="space-y-3 text-sm mb-8">
             <li class="flex items-center gap-2"><svg class="w-5 h-5 text-gold-400" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/></svg> Limpieza dental</li>
             <li class="flex items-center gap-2"><svg class="w-5 h-5 text-gold-400" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/></svg> Examen completo</li>
@@ -25,7 +22,7 @@ const services = await queries.services.getActive();
           <a href="/contacto" class="block text-center btn-secondary">Consultar</a>
         </div>
 
-        <div class="bg-gold-600 rounded-2xl p-8 transform scale-105 shadow-2xl">
+        <div class="bg-gold-600 rounded-2xl p-8 md:transform md:scale-105 shadow-2xl">
           <span class="text-xs bg-white text-gold-700 px-3 py-1 rounded-full font-semibold">MÁS POPULAR</span>
           <h3 class="text-2xl font-display font-semibold mb-4 mt-4">Premium</h3>
           <p class="text-gold-100 mb-6">Todo lo del básico + blanqueamiento</p>

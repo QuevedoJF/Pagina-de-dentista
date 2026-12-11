@@ -15,7 +15,7 @@ const {
 ---
 
 <div class="relative w-full max-w-2xl mx-auto group">
-  <div id="slider-container" class="relative overflow-hidden rounded-2xl shadow-2xl cursor-ew-resize select-none aspect-[4/3] bg-gray-100">
+  <div id="slider-container" class="relative overflow-hidden rounded-2xl shadow-2xl cursor-ew-resize select-none touch-none aspect-[4/3] bg-gray-100">
     <!-- Clean (After) Image - Full width, behind -->
     <div class="absolute inset-0">
       <img
@@ -49,16 +49,16 @@ const {
     </div>
 
     <!-- Labels -->
-    <div class="absolute top-4 left-4 px-4 py-2 bg-black/60 backdrop-blur-sm rounded-full">
-      <span class="text-white font-medium text-sm">{dirtyLabel}</span>
+    <div class="absolute top-3 left-3 sm:top-4 sm:left-4 px-2.5 sm:px-4 py-1 sm:py-2 bg-black/60 backdrop-blur-sm rounded-full max-w-[44%]">
+      <span class="text-white font-medium text-xs sm:text-sm block truncate">{dirtyLabel}</span>
     </div>
-    <div class="absolute top-4 right-4 px-4 py-2 bg-gold-600 backdrop-blur-sm rounded-full">
-      <span class="text-white font-medium text-sm">{cleanLabel}</span>
+    <div class="absolute top-3 right-3 sm:top-4 sm:right-4 px-2.5 sm:px-4 py-1 sm:py-2 bg-gold-600 backdrop-blur-sm rounded-full max-w-[44%]">
+      <span class="text-white font-medium text-xs sm:text-sm block truncate">{cleanLabel}</span>
     </div>
   </div>
 
   <!-- Instructions -->
-  <p class="text-center mt-4 text-gray-500 text-sm opacity-0 group-hover:opacity-100 transition-opacity">
+  <p class="text-center mt-4 text-gray-500 text-sm sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
     ← Desliza para comparar →
   </p>
 </div>

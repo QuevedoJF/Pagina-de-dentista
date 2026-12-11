@@ -8,8 +8,27 @@ const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKxGhu6S3N8g0dI8N1xW1d3q8V7e2K
 export interface SessionUser {
   id: number;
   nombre: string;
-  email: string | null;
+  email: string;
   rol: 'admin' | 'user';
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeEmail(raw: string | null | undefined): string {
+  return (raw || '').trim().toLowerCase();
+}
+
+export function isValidEmail(email: string): boolean {
+  return email.length <= 255 && EMAIL_REGEX.test(email);
+}
+
+export function sanitizeNextPath(next: string | null | undefined, fallback = '/'): string {
+  if (!next || typeof next !== 'string') return fallback;
+  const trimmed = next.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  return trimmed;
 }
 
 function oldHashPassword(password: string): string {
@@ -97,7 +116,7 @@ export async function getSession(context: { cookies: any }): Promise<SessionUser
     if (!data || typeof data.exp !== 'number' || data.exp < Date.now() / 1000) return null;
     if (typeof data.id !== 'number' || !data.nombre || (data.rol !== 'admin' && data.rol !== 'user')) return null;
 
-    return { id: data.id, nombre: data.nombre, email: data.email || null, rol: data.rol };
+    return { id: data.id, nombre: data.nombre, email: typeof data.email === 'string' ? data.email : '', rol: data.rol };
   } catch {
     return null;
   }
@@ -108,7 +127,7 @@ export function createSessionCookie(user: SessionUser): string {
   const payload = Buffer.from(JSON.stringify({
     id: user.id,
     nombre: user.nombre,
-    email: user.email || null,
+    email: normalizeEmail(user.email),
     rol: user.rol,
     exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_S,
   })).toString('base64url');

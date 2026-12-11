@@ -2,6 +2,7 @@
 /// <reference types="astro/client" />
 
 interface ImportMetaEnv {
+  readonly DATABASE_URL?: string;
   readonly PG_HOST: string;
   readonly PG_PORT: string;
   readonly PG_DATABASE: string;

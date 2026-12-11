@@ -1,0 +1,113 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getSession } from '../../lib/auth';
+import {
+  getAllOrders,
+  updateOrderStatus,
+  VALID_ORDER_STATUSES,
+  type OrderStatus,
+} from '../../lib/commerce';
+
+const session = await getSession(Astro);
+if (!session || session.rol !== 'admin') {
+  return Astro.redirect('/login');
+}
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const orderId = parseInt(formData.get('order_id') as string, 10);
+  const estado = (formData.get('estado') as string) as OrderStatus;
+  if (!Number.isNaN(orderId) && VALID_ORDER_STATUSES.includes(estado)) {
+    await updateOrderStatus(orderId, estado);
+    return Astro.redirect('/admin/pedidos?ok=updated');
+  }
+  return Astro.redirect('/admin/pedidos');
+}
+
+const ok = Astro.url.searchParams.get('ok');
+const orders = await getAllOrders();
+
+const statusStyle: Record<OrderStatus, string> = {
+  pendiente: 'bg-amber-100 text-amber-800',
+  confirmado: 'bg-blue-100 text-blue-800',
+  completado: 'bg-green-100 text-green-800',
+  cancelado: 'bg-red-100 text-red-700',
+};
+---
+
+<AdminLayout title="Pedidos">
+  <div class="max-w-6xl mx-auto">
+    <div class="mb-6">
+      <a href="/admin" class="text-gold-600 hover:text-gold-700 text-sm mb-2 inline-block">← Volver al Dashboard</a>
+      <h1 class="text-2xl sm:text-3xl font-display font-bold text-gray-900">Gestión de Pedidos ({orders.length})</h1>
+      <p class="text-gray-600 text-sm mt-1">Revisa los pedidos realizados por pacientes y actualiza su estado.</p>
+    </div>
+
+    {ok === 'updated' && (
+      <div class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+        Estado del pedido actualizado correctamente.
+      </div>
+    )}
+
+    {orders.length === 0 ? (
+      <div class="bg-white rounded-xl shadow-md p-10 text-center text-gray-500">
+        Aún no hay pedidos registrados.
+      </div>
+    ) : (
+      <div class="space-y-4">
+        {orders.map((order) => (
+          <div class="bg-white rounded-xl shadow-md p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-gray-100">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-gray-900 text-lg">Pedido #{order.id}</span>
+                  <span class={`text-xs font-semibold px-2.5 py-0.5 rounded-full uppercase ${statusStyle[order.estado]}`}>
+                    {order.estado}
+                  </span>
+                </div>
+                <p class="text-sm text-gray-600 mt-1">
+                  <strong>{order.usuarioNombre}</strong> · {order.usuarioEmail}
+                  {order.telefonoContacto && ` · Tel: ${order.telefonoContacto}`}
+                </p>
+                <p class="text-xs text-gray-400 mt-0.5">
+                  {new Date(order.fechaCreacion).toLocaleString('es-ES')}
+                </p>
+              </div>
+
+              <form method="POST" class="flex items-center gap-2">
+                <input type="hidden" name="order_id" value={order.id} />
+                <select name="estado" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                  {VALID_ORDER_STATUSES.map((st) => (
+                    <option value={st} selected={order.estado === st}>{st}</option>
+                  ))}
+                </select>
+                <button type="submit" class="px-4 py-2 bg-gold-600 text-white rounded-lg hover:bg-gold-700 text-sm font-medium">
+                  Guardar
+                </button>
+              </form>
+            </div>
+
+            <ul class="divide-y divide-gray-100 my-3 text-sm">
+              {order.items.map((item) => (
+                <li class="py-2 flex justify-between gap-3">
+                  <span class="text-gray-700">{item.tituloProducto} × {item.cantidad} (${item.precioUnitario.toFixed(2)} c/u)</span>
+                  <span class="font-semibold text-gray-900">${item.subtotal.toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+
+            {order.notas && (
+              <p class="text-xs text-gray-600 bg-gray-50 rounded-lg p-3 mb-3">
+                <strong>Notas:</strong> {order.notas}
+              </p>
+            )}
+
+            <div class="text-right font-bold text-gold-600 text-lg">
+              Total: ${order.total.toFixed(2)}
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+</AdminLayout>

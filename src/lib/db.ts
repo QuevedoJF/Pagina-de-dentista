@@ -4,20 +4,38 @@ const { Pool } = pg;
 
 // Leemos primero de process.env (para Vercel) y de import.meta.env (para tu Local)
 const metaEnv = (import.meta as { env?: Record<string, any> }).env;
+const rawConnectionUrl = process.env.DATABASE_URL || metaEnv?.DATABASE_URL || '';
 const dbHost = process.env.PG_HOST || metaEnv?.PG_HOST || 'localhost';
-const isLocal = dbHost === 'localhost' || dbHost === '127.0.0.1';
+const isConnectionString =
+  rawConnectionUrl.startsWith('postgres://') ||
+  rawConnectionUrl.startsWith('postgresql://') ||
+  dbHost.startsWith('postgres://') ||
+  dbHost.startsWith('postgresql://');
 
-const pool = new Pool({
-  host: dbHost,
-  port: parseInt(process.env.PG_PORT || metaEnv?.PG_PORT || '5432'),
-  database: process.env.PG_DATABASE || metaEnv?.PG_DATABASE,
-  user: process.env.PG_USER || metaEnv?.PG_USER,
-  password: process.env.PG_PASSWORD || metaEnv?.PG_PASSWORD,
-  ssl: isLocal ? false : { rejectUnauthorized: false },
-  max: 1,
-  idleTimeoutMillis: 10000,
-  connectionTimeoutMillis: 5000,
-});
+const connectionString = isConnectionString ? (rawConnectionUrl || dbHost) : undefined;
+const isLocal = !isConnectionString && (dbHost === 'localhost' || dbHost === '127.0.0.1');
+
+const pool = new Pool(
+  connectionString
+    ? {
+        connectionString,
+        ssl: { rejectUnauthorized: false },
+        max: 3,
+        idleTimeoutMillis: 10000,
+        connectionTimeoutMillis: 8000,
+      }
+    : {
+        host: dbHost,
+        port: parseInt(process.env.PG_PORT || metaEnv?.PG_PORT || '5432'),
+        database: process.env.PG_DATABASE || metaEnv?.PG_DATABASE,
+        user: process.env.PG_USER || metaEnv?.PG_USER,
+        password: process.env.PG_PASSWORD || metaEnv?.PG_PASSWORD,
+        ssl: isLocal ? false : { rejectUnauthorized: false },
+        max: 3,
+        idleTimeoutMillis: 10000,
+        connectionTimeoutMillis: 8000,
+      }
+);
 
 pool.on('error', (err) => {
   console.error('Unexpected error on idle client', err);
@@ -28,7 +46,7 @@ export default pool;
 export interface User {
   id: number;
   nombre: string;
-  email: string | null;
+  email: string;
   rol: 'admin' | 'user';
   password: string;
   fecha_creacion: Date;
@@ -96,9 +114,17 @@ export interface ReviewStats {
 
 export const queries = {
   users: {
+    findByEmail: async (email: string) => {
+      const normalized = email.trim().toLowerCase();
+      const result = await pool.query<User>(
+        'SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [normalized]
+      );
+      return result.rows[0] || null;
+    },
     findByNombre: async (nombre: string) => {
       const result = await pool.query<User>(
-        'SELECT * FROM users WHERE nombre = $1',
+        'SELECT * FROM users WHERE nombre = $1 LIMIT 1',
         [nombre]
       );
       return result.rows[0] || null;
@@ -140,7 +166,7 @@ export const queries = {
     },
     getStats: async () => {
       const result = await pool.query<ReviewStats>(
-        "SELECT COUNT(*) as total, AVG(estrellas) as promedio FROM reviews"
+        "SELECT COUNT(*) as total, AVG(estrellas) as promedio FROM reviews WHERE activo = true"
       );
       return result.rows[0] || { total: '0', promedio: '0' };
     },
@@ -208,7 +234,7 @@ export const queries = {
       const result = await pool.query<BlogPromo>('SELECT * FROM blog_promos ORDER BY fecha_publicacion DESC');
       return result.rows;
     },
-    create: async (tipo: string, titulo: string, contenido: string, imagenUrl: string, visible: number) => {
+    create: async (tipo: string, titulo: string, contenido: string, imagenUrl: string, visible: boolean = true) => {
       await pool.query(
         'INSERT INTO blog_promos (tipo, titulo, contenido, imagen_url, visible) VALUES ($1, $2, $3, $4, $5)',
         [tipo, titulo, contenido, imagenUrl, visible]
