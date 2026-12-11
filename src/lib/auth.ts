@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const SALT_ROUNDS = 12;
 
@@ -39,21 +40,64 @@ export function needsRehash(hashed: string): boolean {
   return isOldHashFormat(hashed);
 }
 
+const SESSION_MAX_AGE_S = 60 * 60 * 24; // 24 horas
+
+// Clave para firmar la cookie de sesión. Usa SESSION_SECRET si está definida;
+// si no, deriva una clave del secreto de la base de datos (que solo existe en el servidor).
+// Como último recurso (desarrollo local sin .env) usa una clave aleatoria por proceso.
+const SESSION_SECRET: string = (() => {
+  const explicit = process.env.SESSION_SECRET || import.meta.env.SESSION_SECRET;
+  if (explicit) return explicit;
+  const dbSecret = process.env.PG_PASSWORD || import.meta.env.PG_PASSWORD;
+  if (dbSecret) return createHmac('sha256', 'clinica-session-v1').update(dbSecret).digest('hex');
+  console.warn('SESSION_SECRET no definida: las sesiones se reiniciarán al reiniciar el servidor.');
+  return randomBytes(32).toString('hex');
+})();
+
+function sign(data: string): string {
+  return createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
+}
+
+export const sessionCookieOptions = {
+  path: '/',
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: import.meta.env.PROD,
+  maxAge: SESSION_MAX_AGE_S,
+};
+
 export async function getSession(context: { cookies: any }): Promise<SessionUser | null> {
-  const sessionCookie = context.cookies.get('session')?.value;
+  const sessionCookie: string | undefined = context.cookies.get('session')?.value;
   if (!sessionCookie) return null;
 
   try {
-    const [id, nombre, email, rol] = sessionCookie.split('|');
-    if (!id || !nombre || !rol) return null;
-    return { id: parseInt(id), nombre, email: email || null, rol: rol as 'admin' | 'user' };
+    const [payload, signature] = sessionCookie.split('.');
+    if (!payload || !signature) return null;
+
+    const expected = Buffer.from(sign(payload));
+    const received = Buffer.from(signature);
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || typeof data.exp !== 'number' || data.exp < Date.now() / 1000) return null;
+    if (typeof data.id !== 'number' || !data.nombre || (data.rol !== 'admin' && data.rol !== 'user')) return null;
+
+    return { id: data.id, nombre: data.nombre, email: data.email || null, rol: data.rol };
   } catch {
     return null;
   }
 }
 
+// Genera una cookie firmada (HMAC-SHA256): si alguien la modifica, deja de ser válida.
 export function createSessionCookie(user: SessionUser): string {
-  return `${user.id}|${user.nombre}|${user.email || ''}|${user.rol}`;
+  const payload = Buffer.from(JSON.stringify({
+    id: user.id,
+    nombre: user.nombre,
+    email: user.email || null,
+    rol: user.rol,
+    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_S,
+  })).toString('base64url');
+  return `${payload}.${sign(payload)}`;
 }
 
 export function requireAuth(user: SessionUser | null): Response | null {

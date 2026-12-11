@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import pool from '../lib/db';
-import { getSession, createSessionCookie, verifyPassword, needsRehash, hashPassword } from '../lib/auth';
+import { getSession, createSessionCookie, sessionCookieOptions, verifyPassword, needsRehash, hashPassword } from '../lib/auth';
 
 const existingSession = await getSession(Astro);
 if (existingSession) {
@@ -30,7 +30,7 @@ if (Astro.request.method === 'POST') {
       await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newHash, user.id]);
     }
     const sessionValue = createSessionCookie({ id: user.id, nombre: user.nombre, email: user.email, rol: user.rol });
-    Astro.cookies.set('session', sessionValue, { path: '/', httpOnly: true, maxAge: 60 * 60 * 24 });
+    Astro.cookies.set('session', sessionValue, sessionCookieOptions);
     return Astro.redirect(user.rol === 'admin' ? '/admin' : '/');
   } else {
     error = 'Correo o contraseña incorrectos';

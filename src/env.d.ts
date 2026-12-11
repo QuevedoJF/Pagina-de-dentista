@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly PG_DATABASE: string;
   readonly PG_USER: string;
   readonly PG_PASSWORD: string;
+  readonly SESSION_SECRET?: string;
 }
 
 interface ImportMeta {
